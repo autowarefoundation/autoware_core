@@ -15,7 +15,6 @@
 #include "test_util.hpp"
 
 #include <autoware/ndt_scan_matcher/map_update_module.hpp>
-#include <autoware/ndt_scan_matcher/ndt_backend_loader.hpp>
 
 #include <autoware_map_msgs/msg/point_cloud_map_cell_with_id.hpp>
 #include <autoware_map_msgs/srv/get_differential_point_cloud_map.hpp>
@@ -30,6 +29,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 // These tests exercise the map-update logic that the refactoring extracted out of the ROS node.
 // The ROS-dependent pcd load is injected as a plain std::function (PcdLoaderFunction), so the
@@ -100,111 +100,91 @@ class MapUpdateModuleTest : public ::testing::Test
 protected:
   void SetUp() override
   {
-    NdtParams ndt_params{};
-    ndt_params.trans_epsilon = 0.01;
-    ndt_params.step_size = 0.1;
-    ndt_params.resolution = 2.0F;
-    ndt_params.max_iterations = 30;
-    ndt_params.num_threads = 1;
-    ndt_params.regularization_scale_factor = 0.0F;
-    ndt_ptr_.with([&](auto & ndt) { ndt->initialize(ndt_params); });
-
     param_.update_distance = 5.0;
     param_.map_radius = 30.0;
     param_.lidar_radius = 5.0;
     param_.publish_loaded_map = false;
   }
 
-  // Accessors for the private entry points. This fixture is a friend of MapUpdateModule, so these
-  // members may reach its private methods; the TEST_F bodies call them through the fixture.
-  static MapUpdateModule::UpdateResult update_map(
-    MapUpdateModule & module, const geometry_msgs::msg::Point & position)
-  {
-    return module.update_map(position);
-  }
-  static MapUpdateModule::UpdateResult callback_timer(
-    MapUpdateModule & module, const geometry_msgs::msg::Point & position)
-  {
-    return module.callback_timer(position);
-  }
-  static bool ndt_has_target(Guarded<MapUpdateModule::NdtPtrType> & ndt_ptr)
-  {
-    return ndt_ptr.with([](const auto & ndt) { return ndt->has_target(); });
-  }
-
-  Guarded<MapUpdateModule::NdtPtrType> ndt_ptr_{load_ndt_backend("ndt_omp")};
   HyperParameters::DynamicMapLoading param_{};
 };
 
-// The first update has no previous position, so it rebuilds the NDT from scratch and loads a map.
-TEST_F(MapUpdateModuleTest, FirstUpdateRebuildsAndLoadsMap)  // NOLINT
+// The first update has no previous position, so it asks for a rebuild with the loaded cells.
+TEST_F(MapUpdateModuleTest, FirstUpdateRequestsRebuildWithLoadedCells)  // NOLINT
 {
-  MapUpdateModule module(ndt_ptr_, param_, make_loader_returning_cell());
+  MapUpdateModule module(param_, make_loader_returning_cell());
 
-  const auto result = update_map(module, make_point(0.0, 0.0));
+  const auto result = module.update_map(make_point(0.0, 0.0));
 
   EXPECT_TRUE(result.map_updated);
-  EXPECT_TRUE(ndt_has_target(ndt_ptr_));
+  ASSERT_TRUE(result.ndt_update.has_value());
+  EXPECT_TRUE(result.ndt_update->clear);
+  ASSERT_NE(result.ndt_update->cells, nullptr);
+  EXPECT_EQ(result.ndt_update->cells->new_pointcloud_with_ids.size(), 1U);
 }
 
-// The second update loads the new cell into the secondary backend, then swaps a copy of it in.
-// This runs clone_empty() and clone() on a backend that pluginlib made.
-TEST_F(MapUpdateModuleTest, SecondUpdateLoadsIntoTheSecondaryAndSwaps)  // NOLINT
+// Once the map has been built, the next update only applies the difference.
+TEST_F(MapUpdateModuleTest, SecondUpdateRequestsDifferentialUpdate)  // NOLINT
 {
-  int calls = 0;
-  MapUpdateModule::PcdLoaderFunction loader =
-    [&calls](const GetDifferentialPointCloudMap::Request::SharedPtr & /*request*/)
-    -> GetDifferentialPointCloudMap::Response::SharedPtr {
-    auto response = std::make_shared<GetDifferentialPointCloudMap::Response>();
-    autoware_map_msgs::msg::PointCloudMapCellWithID cell;
-    cell.cell_id = std::to_string(calls++);
-    pcl::toROSMsg(make_sample_half_cubic_pcd(), cell.pointcloud);
-    response->new_pointcloud_with_ids.push_back(cell);
-    response->header.frame_id = "map";
-    return response;
-  };
-  MapUpdateModule module(ndt_ptr_, param_, loader);
+  MapUpdateModule module(param_, make_loader_returning_cell());
+  ASSERT_TRUE(module.update_map(make_point(0.0, 0.0)).map_updated);
 
-  ASSERT_TRUE(update_map(module, make_point(0.0, 0.0)).map_updated);  // rebuild: cell "0"
-  // 6 m > update_distance (5 m), and 6 + 5 < map_radius (30 m): no rebuild.
-  const auto result = update_map(module, make_point(6.0, 0.0));
+  const auto result = module.update_map(make_point(10.0, 0.0));
 
-  EXPECT_TRUE(result.map_updated);
-  const auto map_ids = ndt_ptr_.with([](const auto & ndt) { return ndt->get_current_map_ids(); });
-  EXPECT_EQ(map_ids.size(), 2U);
+  ASSERT_TRUE(result.ndt_update.has_value());
+  EXPECT_FALSE(result.ndt_update->clear);
+}
+
+// The loader is told which cells are already loaded, so it only sends the difference.
+TEST_F(MapUpdateModuleTest, RequestsWithIdsOfLoadedCells)  // NOLINT
+{
+  std::vector<std::string> cached_ids;
+  const auto loader = make_loader_returning_cell();
+  MapUpdateModule module(
+    param_, [&](const GetDifferentialPointCloudMap::Request::SharedPtr & request) {
+      cached_ids = request->cached_ids;
+      return loader(request);
+    });
+  ASSERT_TRUE(module.update_map(make_point(0.0, 0.0)).map_updated);
+
+  module.update_map(make_point(10.0, 0.0));
+
+  EXPECT_EQ(cached_ids, std::vector<std::string>{"0"});
 }
 
 // out_of_map_range is true before any update, false at the last update position, and true again
 // once the query moves beyond (map_radius - lidar_radius) from it.
 TEST_F(MapUpdateModuleTest, OutOfMapRangeTracksLastUpdate)  // NOLINT
 {
-  MapUpdateModule module(ndt_ptr_, param_, make_loader_returning_cell());
+  MapUpdateModule module(param_, make_loader_returning_cell());
 
   EXPECT_TRUE(module.out_of_map_range(make_point(0.0, 0.0)));  // nothing loaded yet
 
-  ASSERT_TRUE(update_map(module, make_point(0.0, 0.0)).map_updated);
+  ASSERT_TRUE(module.update_map(make_point(0.0, 0.0)).map_updated);
 
   EXPECT_FALSE(module.out_of_map_range(make_point(0.0, 0.0)));   // at the last update position
   EXPECT_TRUE(module.out_of_map_range(make_point(100.0, 0.0)));  // 100 + 5 > 30
 }
 
-// callback_timer skips the update when the vehicle has not moved farther than update_distance.
-TEST_F(MapUpdateModuleTest, CallbackTimerSkipsWhenNotMovedFarEnough)  // NOLINT
+// update_map_if_moved skips the update when the vehicle has not moved farther than update_distance.
+TEST_F(MapUpdateModuleTest, UpdateIfMovedSkipsWhenNotMovedFarEnough)  // NOLINT
 {
-  MapUpdateModule module(ndt_ptr_, param_, make_loader_returning_cell());
-  ASSERT_TRUE(update_map(module, make_point(0.0, 0.0)).map_updated);
+  MapUpdateModule module(param_, make_loader_returning_cell());
+  ASSERT_TRUE(module.update_map(make_point(0.0, 0.0)).map_updated);
 
   // Moved 1 m < update_distance (5 m) -> no update.
-  const auto result = callback_timer(module, make_point(1.0, 0.0));
+  const auto result = module.update_map_if_moved(make_point(1.0, 0.0));
+
   EXPECT_FALSE(result.map_updated);
+  EXPECT_FALSE(result.ndt_update.has_value());
 }
 
 // A failing loader yields no update and an ERROR diagnostic mentioning the loader failure.
 TEST_F(MapUpdateModuleTest, LoaderFailureReportsError)  // NOLINT
 {
-  MapUpdateModule module(ndt_ptr_, param_, make_failing_loader());
+  MapUpdateModule module(param_, make_failing_loader());
 
-  const auto result = update_map(module, make_point(0.0, 0.0));
+  const auto result = module.update_map(make_point(0.0, 0.0));
 
   EXPECT_FALSE(result.map_updated);
   EXPECT_EQ(result.diagnostics.level, MapUpdateModule::DiagnosticLevel::ERROR);
@@ -212,14 +192,26 @@ TEST_F(MapUpdateModuleTest, LoaderFailureReportsError)  // NOLINT
     result.diagnostics.message.find("pcd_loader service is not working."), std::string::npos);
 }
 
+// A rebuild that fetches nothing still asks the caller to clear its NDT, leaving it empty.
+TEST_F(MapUpdateModuleTest, FailedRebuildRequestsEmptyNdt)  // NOLINT
+{
+  MapUpdateModule module(param_, make_failing_loader());
+
+  const auto result = module.update_map(make_point(0.0, 0.0));
+
+  ASSERT_TRUE(result.ndt_update.has_value());
+  EXPECT_TRUE(result.ndt_update->clear);
+  EXPECT_EQ(result.ndt_update->cells, nullptr);
+}
+
 // With publish_loaded_map enabled, a successful update returns the merged debug cloud in the "map"
 // frame, stamped with the query position's timestamp (the stamp is set inside the module).
 TEST_F(MapUpdateModuleTest, PublishesStampedLoadedMapWhenEnabled)  // NOLINT
 {
   param_.publish_loaded_map = true;
-  MapUpdateModule module(ndt_ptr_, param_, make_loader_returning_cell());
+  MapUpdateModule module(param_, make_loader_returning_cell());
 
-  const auto result = update_map(module, make_point(0.0, 0.0));
+  const auto result = module.update_map(make_point(0.0, 0.0));
 
   ASSERT_TRUE(result.map_updated);
   ASSERT_TRUE(result.loaded_pcd_map.has_value());
@@ -234,9 +226,9 @@ TEST_F(MapUpdateModuleTest, MergesAllLoadedCellsIntoOneCloud)  // NOLINT
 {
   constexpr std::size_t num_cells = 3;
   param_.publish_loaded_map = true;
-  MapUpdateModule module(ndt_ptr_, param_, make_loader_returning_cells(num_cells));
+  MapUpdateModule module(param_, make_loader_returning_cells(num_cells));
 
-  const auto result = update_map(module, make_point(0.0, 0.0));
+  const auto result = module.update_map(make_point(0.0, 0.0));
 
   ASSERT_TRUE(result.map_updated);
   ASSERT_TRUE(result.loaded_pcd_map.has_value());
@@ -257,9 +249,9 @@ TEST_F(MapUpdateModuleTest, MergesAllLoadedCellsIntoOneCloud)  // NOLINT
 TEST_F(MapUpdateModuleTest, DoesNotProduceLoadedMapWhenDisabled)  // NOLINT
 {
   param_.publish_loaded_map = false;
-  MapUpdateModule module(ndt_ptr_, param_, make_loader_returning_cell());
+  MapUpdateModule module(param_, make_loader_returning_cell());
 
-  const auto result = update_map(module, make_point(0.0, 0.0));
+  const auto result = module.update_map(make_point(0.0, 0.0));
 
   ASSERT_TRUE(result.map_updated);
   EXPECT_FALSE(result.loaded_pcd_map.has_value());

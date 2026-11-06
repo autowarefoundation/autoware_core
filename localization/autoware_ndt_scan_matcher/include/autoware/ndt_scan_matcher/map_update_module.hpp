@@ -15,7 +15,6 @@
 #ifndef AUTOWARE__NDT_SCAN_MATCHER__MAP_UPDATE_MODULE_HPP_
 #define AUTOWARE__NDT_SCAN_MATCHER__MAP_UPDATE_MODULE_HPP_
 
-#include "autoware/ndt_scan_matcher_common/ndt_backend.hpp"
 #include "diagnostics_report.hpp"
 #include "guarded.hpp"
 #include "hyper_parameters.hpp"
@@ -24,31 +23,20 @@
 #include <geometry_msgs/msg/point.hpp>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 
-#include <pcl/point_types.h>
-
 #include <functional>
 #include <map>
-#include <memory>
 #include <optional>
+#include <set>
 #include <string>
-#include <utility>
-#include <vector>
 
 namespace autoware::ndt_scan_matcher
 {
 
-// Declared a friend of MapUpdateModule so unit tests can drive its otherwise-private map-update
-// entry points (see test/test_map_update_module.cpp).
-class MapUpdateModuleTest;
-
+// Decides when the map around the vehicle has to be reloaded and fetches the map cells for it.
+// It holds no NDT: the caller owns the NDT and applies the returned NdtUpdate to it.
 class MapUpdateModule
 {
 public:
-  using PointSource = pcl::PointXYZ;
-  using PointTarget = pcl::PointXYZ;
-  using NdtType = NdtBackend;
-  using NdtPtrType = NdtBackend::SharedPtr;
-
   using GetDifferentialPointCloudMap = autoware_map_msgs::srv::GetDifferentialPointCloudMap;
 
   // Injected by the ROS node: given a differential map request, returns the response,
@@ -61,11 +49,23 @@ public:
   using DiagnosticKeyValue = autoware::ndt_scan_matcher::DiagnosticKeyValue;
   using DiagnosticsReport = autoware::ndt_scan_matcher::DiagnosticsReport;
 
-  // Result of a map update entry point: whether the NDT map changed, plus the diagnostics to
-  // report for this call.
+  // How the caller has to change its NDT after a map update.
+  struct NdtUpdate
+  {
+    // Rebuild from an empty NDT (keeping its parameters) before applying `cells`.
+    bool clear{false};
+    // The cells to add and the cell ids to remove. nullptr when a rebuild failed to fetch any
+    // cells, in which case the NDT is left empty.
+    GetDifferentialPointCloudMap::Response::ConstSharedPtr cells;
+  };
+
+  // Result of a map update entry point: whether the map changed, how to change the NDT, plus the
+  // diagnostics to report for this call.
   struct UpdateResult
   {
     bool map_updated{false};
+    // Unset when the NDT stays as it is.
+    std::optional<NdtUpdate> ndt_update;
     DiagnosticsReport diagnostics;
     // The merged loaded point cloud map for debugging. Set only when publish_loaded_map is enabled
     // and the map was updated; the ROS node publishes it as-is.
@@ -76,36 +76,35 @@ private:
   struct BuilderState
   {
     bool need_rebuild{true};
-    NdtPtrType secondary_ndt_ptr;
+    // The cell ids the caller's NDT holds once every returned NdtUpdate has been applied.
+    std::set<std::string> loaded_map_ids;
   };
 
 public:
-  MapUpdateModule(
-    Guarded<NdtPtrType> & ndt_ptr, HyperParameters::DynamicMapLoading param,
-    PcdLoaderFunction pcd_loader);
+  MapUpdateModule(HyperParameters::DynamicMapLoading param, PcdLoaderFunction pcd_loader);
+
+  // Updates the map only when the vehicle has moved far enough from the last update position.
+  UpdateResult update_map_if_moved(const geometry_msgs::msg::Point & position);
+
+  // Updates the map around the given position unconditionally.
+  UpdateResult update_map(const geometry_msgs::msg::Point & position);
 
   bool out_of_map_range(const geometry_msgs::msg::Point & position);
 
 private:
-  friend class NDTScanMatcher;
-  friend class MapUpdateModuleTest;
-
-  UpdateResult callback_timer(const geometry_msgs::msg::Point & position);
-
   [[nodiscard]] bool should_update_map(
     BuilderState & builder_state, const geometry_msgs::msg::Point & position,
     DiagnosticsReport & diagnostics);
 
-  // Returns true if the NDT map was actually updated.
+  // Returns true if the map was actually updated.
   bool update_map_internal(
     BuilderState & builder_state, const geometry_msgs::msg::Point & position,
-    DiagnosticsReport & diagnostics);
+    UpdateResult & result);
 
-  // Do not call this function while holding the lock for ndt_ptr_.
-  UpdateResult update_map(const geometry_msgs::msg::Point & position);
-  // Update the specified NDT
-  bool update_ndt(
-    const geometry_msgs::msg::Point & position, NdtType & ndt, DiagnosticsReport & diagnostics);
+  // Fetches the cells that differ from the loaded ones, or nullptr when there is nothing to update.
+  GetDifferentialPointCloudMap::Response::ConstSharedPtr fetch_map_cells(
+    BuilderState & builder_state, const geometry_msgs::msg::Point & position,
+    DiagnosticsReport & diagnostics);
 
   // Concatenates the cells kept in loaded_pcd_map_ into a single cloud for the debug publish.
   // A cell that cannot be concatenated (mismatching field layout) is skipped and reported as a
@@ -116,9 +115,7 @@ private:
   PcdLoaderFunction pcd_loader_;
 
   // To prevent deadlocks, acquire locks in the following order:
-  // 1. builder_state_ -> ndt_ptr_
-  // 2. builder_state_ -> last_update_position_
-  Guarded<NdtPtrType> & ndt_ptr_;
+  // builder_state_ -> last_update_position_
   Guarded<BuilderState> builder_state_;
   Guarded<std::optional<geometry_msgs::msg::Point>> last_update_position_{std::nullopt};
 

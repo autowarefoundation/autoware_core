@@ -16,10 +16,10 @@
 
 #include <pcl_conversions/pcl_conversions.h>
 
-#include <chrono>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
-#include <sstream>
 #include <string>
 #include <utility>
 
@@ -27,48 +27,23 @@ namespace autoware::ndt_scan_matcher
 {
 
 MapUpdateModule::MapUpdateModule(
-  Guarded<NdtPtrType> & ndt_ptr, HyperParameters::DynamicMapLoading param,
-  PcdLoaderFunction pcd_loader)
-: pcd_loader_(std::move(pcd_loader)), ndt_ptr_(ndt_ptr), param_(param)
+  HyperParameters::DynamicMapLoading param, PcdLoaderFunction pcd_loader)
+: pcd_loader_(std::move(pcd_loader)), param_(param)
 {
-  auto copied = builder_state_.with([&](auto & builder_state) {
-    // Initially, a direct map update on ndt_ptr_ is needed.
-    // ndt_ptr_'s mutex is locked until it is fully rebuilt.
-    // From the second update, the update is done on secondary_ndt_ptr_,
-    // and ndt_ptr_ is only locked when swapping its pointer with
-    // secondary_ndt_ptr_.
-    builder_state.need_rebuild = true;
-    return ndt_ptr_.with([&](const auto & ptr) {
-      if (ptr) {
-        builder_state.secondary_ndt_ptr = ptr->clone();
-        return true;
-      } else {
-        return false;
-      }
-    });
-  });
-
-  if (!copied) {
-    std::stringstream message;
-    message << "Error at MapUpdateModule::MapUpdateModule."
-            << "`ndt_ptr_` is a null NDT pointer.";
-    throw std::runtime_error(message.str());
-  }
 }
 
-MapUpdateModule::UpdateResult MapUpdateModule::callback_timer(
+MapUpdateModule::UpdateResult MapUpdateModule::update_map_if_moved(
   const geometry_msgs::msg::Point & position)
 {
   UpdateResult result;
-  DiagnosticsReport & diagnostics = result.diagnostics;
 
   result.map_updated = builder_state_.with([&](auto & builder_state) {
-    if (!should_update_map(builder_state, position, diagnostics)) {
+    if (!should_update_map(builder_state, position, result.diagnostics)) {
       return false;
     }
-    const bool updated = update_map_internal(builder_state, position, diagnostics);
+    const bool updated = update_map_internal(builder_state, position, result);
     if (updated && param_.publish_loaded_map) {
-      result.loaded_pcd_map = merge_loaded_pcd_map(diagnostics);
+      result.loaded_pcd_map = merge_loaded_pcd_map(result.diagnostics);
     }
     return updated;
   });
@@ -98,7 +73,7 @@ bool MapUpdateModule::should_update_map(
       DiagnosticLevel::ERROR, "Dynamic map loading is not keeping up.");
 
     // If the map does not keep up with the current position,
-    // lock ndt_ptr_ entirely until it is fully rebuilt.
+    // have the caller rebuild its NDT entirely, holding its lock until it is done.
     builder_state.need_rebuild = true;
   }
 
@@ -123,23 +98,21 @@ bool MapUpdateModule::out_of_map_range(const geometry_msgs::msg::Point & positio
 }
 
 bool MapUpdateModule::update_map_internal(
-  BuilderState & builder_state, const geometry_msgs::msg::Point & position,
-  DiagnosticsReport & diagnostics)
+  BuilderState & builder_state, const geometry_msgs::msg::Point & position, UpdateResult & result)
 {
+  DiagnosticsReport & diagnostics = result.diagnostics;
   diagnostics.add_key_value({"is_need_rebuild", builder_state.need_rebuild});
 
   // If the current position is super far from the previous loading position,
-  // lock and rebuild ndt_ptr_
+  // rebuild the NDT from scratch. The caller clears its NDT even if no cell can be fetched.
   if (builder_state.need_rebuild) {
-    bool updated = false;
-    ndt_ptr_.with([&](auto & ndt_ptr) {
-      // A new backend of the same type and parameters, without a map.
-      ndt_ptr = ndt_ptr->clone_empty();
-      // The map is rebuilt from scratch, so reset the accumulated debug map as well.
-      loaded_pcd_map_.clear();
+    builder_state.loaded_map_ids.clear();
+    // The map is rebuilt from scratch, so reset the accumulated debug map as well.
+    loaded_pcd_map_.clear();
+    result.ndt_update = NdtUpdate{true, nullptr};
 
-      updated = update_ndt(position, *ndt_ptr, diagnostics);
-    });
+    const auto cells = fetch_map_cells(builder_state, position, diagnostics);
+    const bool updated = (cells != nullptr);
 
     // check is_updated_map
     diagnostics.add_key_value({"is_updated_map", updated});
@@ -153,21 +126,11 @@ bool MapUpdateModule::update_map_internal(
       return false;
     }
 
-    // Destroy the old secondary before the copy, outside the lock of ndt_ptr_, so that at most two
-    // maps exist at the same time. need_rebuild stays true until the copy exists. No caller catches
-    // an exception of the copy today. If a caller does that later, the next update is a rebuild,
-    // and the null secondary is never used.
-    builder_state.secondary_ndt_ptr.reset();
-    builder_state.secondary_ndt_ptr =
-      ndt_ptr_.with([](const auto & ndt_ptr) { return ndt_ptr->clone(); });
     builder_state.need_rebuild = false;
+    result.ndt_update->cells = cells;
   } else {
-    // Load map to the secondary_ndt_ptr, which does not require a mutex lock
-    // Since the update of the secondary ndt ptr and the NDT align (done on
-    // the main ndt_ptr_) overlap, the latency of updating/alignment reduces partly.
-    // If the updating is done the main ndt_ptr_, either the update or the NDT
-    // align will be blocked by the other.
-    const bool updated = update_ndt(position, *builder_state.secondary_ndt_ptr, diagnostics);
+    const auto cells = fetch_map_cells(builder_state, position, diagnostics);
+    const bool updated = (cells != nullptr);
 
     // check is_updated_map
     diagnostics.add_key_value({"is_updated_map", updated});
@@ -177,24 +140,7 @@ bool MapUpdateModule::update_map_internal(
       return false;
     }
 
-    // Update the NDT map pointer with minimal lock duration to prevent latency spikes.
-    // Heavy memory operations (cloning and destruction) are executed outside the ndt_ptr_'slock,
-    // while only the fast pointer swap is performed inside the lock scope.
-
-    // 1. Clone the contents of secondary_ndt_ptr to create new_ndt_ptr.
-    auto new_ndt_ptr = builder_state.secondary_ndt_ptr->clone();
-
-    // 2. Swap the pointers inside the ndt_ptr_'s lock.
-    // - During the swap, the reference count does not decrease to zero,
-    //   so the heavy destructor is not called here.
-    // - This prevents the align process of NDTScanMatcher from being
-    //   blocked for a long time.
-    ndt_ptr_.with([&](auto & ndt_ptr) { std::swap(ndt_ptr, new_ndt_ptr); });
-
-    // 3. Handle potential destruction outside the lock.
-    // - new_ndt_ptr now holds the old NDT. Even if its heavy destructor
-    //   is triggered when this block ends, it happens safely outside the lock.
-    new_ndt_ptr.reset();
+    result.ndt_update = NdtUpdate{false, cells};
   }
 
   // Memorize the position of the last update
@@ -208,7 +154,7 @@ MapUpdateModule::UpdateResult MapUpdateModule::update_map(
 {
   UpdateResult result;
   result.map_updated = builder_state_.with([&](auto & builder_state) {
-    const bool updated = update_map_internal(builder_state, position, result.diagnostics);
+    const bool updated = update_map_internal(builder_state, position, result);
     if (updated && param_.publish_loaded_map) {
       result.loaded_pcd_map = merge_loaded_pcd_map(result.diagnostics);
     }
@@ -217,21 +163,24 @@ MapUpdateModule::UpdateResult MapUpdateModule::update_map(
   return result;
 }
 
-bool MapUpdateModule::update_ndt(
-  const geometry_msgs::msg::Point & position, NdtType & ndt, DiagnosticsReport & diagnostics)
+MapUpdateModule::GetDifferentialPointCloudMap::Response::ConstSharedPtr
+MapUpdateModule::fetch_map_cells(
+  BuilderState & builder_state, const geometry_msgs::msg::Point & position,
+  DiagnosticsReport & diagnostics)
 {
   diagnostics.add_key_value(
-    {"maps_size_before", static_cast<int64_t>(ndt.get_current_map_ids().size())});
+    {"maps_size_before", static_cast<int64_t>(builder_state.loaded_map_ids.size())});
 
   auto request = std::make_shared<GetDifferentialPointCloudMap::Request>();
 
   request->area.center_x = static_cast<float>(position.x);
   request->area.center_y = static_cast<float>(position.y);
   request->area.radius = static_cast<float>(param_.map_radius);
-  request->cached_ids = ndt.get_current_map_ids();
+  request->cached_ids.assign(
+    builder_state.loaded_map_ids.begin(), builder_state.loaded_map_ids.end());
 
   // Fetch the differential point cloud map. The ROS node performs the actual service call.
-  const auto response = pcd_loader_(request);
+  auto response = pcd_loader_(request);
 
   // check is_succeed_call_pcd_loader
   const bool is_succeed_call_pcd_loader = (response != nullptr);
@@ -239,29 +188,22 @@ bool MapUpdateModule::update_ndt(
   if (!is_succeed_call_pcd_loader) {
     diagnostics.update_level_and_message(
       DiagnosticLevel::WARN, "pcd_loader service is not working.");
-    return false;  // No update
+    return nullptr;  // No update
   }
 
-  auto & maps_to_add = response->new_pointcloud_with_ids;
-  auto & map_ids_to_remove = response->ids_to_remove;
+  const auto & maps_to_add = response->new_pointcloud_with_ids;
+  const auto & map_ids_to_remove = response->ids_to_remove;
 
   diagnostics.add_key_value({"maps_to_add_size", static_cast<int64_t>(maps_to_add.size())});
   diagnostics.add_key_value(
     {"maps_to_remove_size", static_cast<int64_t>(map_ids_to_remove.size())});
 
   if (maps_to_add.empty() && map_ids_to_remove.empty()) {
-    return false;  // No update
+    return nullptr;  // No update
   }
 
-  const auto exe_start_time = std::chrono::system_clock::now();
-  // Perform heavy processing outside of the lock scope
-
-  // Add pcd
-  for (auto & map : maps_to_add) {
-    auto cloud = pcl::make_shared<pcl::PointCloud<PointTarget>>();
-
-    pcl::fromROSMsg(map.pointcloud, *cloud);
-    ndt.add_target(cloud, map.cell_id);
+  for (const auto & map : maps_to_add) {
+    builder_state.loaded_map_ids.insert(map.cell_id);
 
     // Keep the loaded cloud for the debug publish. Stored as the received PointCloud2 to avoid a
     // PCL round-trip, keyed by cell id so it can be erased when the cell is dropped.
@@ -270,25 +212,17 @@ bool MapUpdateModule::update_ndt(
     }
   }
 
-  // Remove pcd
   for (const std::string & map_id_to_remove : map_ids_to_remove) {
-    ndt.remove_target(map_id_to_remove);
+    builder_state.loaded_map_ids.erase(map_id_to_remove);
     if (param_.publish_loaded_map) {
       loaded_pcd_map_.erase(map_id_to_remove);
     }
   }
 
-  ndt.commit_target();
-
-  const auto exe_end_time = std::chrono::system_clock::now();
-  const auto duration_micro_sec =
-    std::chrono::duration_cast<std::chrono::microseconds>(exe_end_time - exe_start_time).count();
-  const auto exe_time = static_cast<double>(duration_micro_sec) / 1000.0;
-  diagnostics.add_key_value({"map_update_execution_time", exe_time});
   diagnostics.add_key_value(
-    {"maps_size_after", static_cast<int64_t>(ndt.get_current_map_ids().size())});
+    {"maps_size_after", static_cast<int64_t>(builder_state.loaded_map_ids.size())});
 
-  return true;  // Updated
+  return response;
 }
 
 sensor_msgs::msg::PointCloud2 MapUpdateModule::merge_loaded_pcd_map(
