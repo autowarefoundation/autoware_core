@@ -342,7 +342,8 @@ bool GnssPoser::should_report_transform_error(
   switch (error) {
     case TransformLookupError::Unavailable:
       // Expected within the grace period, as /tf_static may arrive after the first fixes.
-      expected = to_stamp_time(stamp) - first_fix_stamp_.value() <= antenna_transform_grace_period;
+      expected = first_fix_stamp_.has_value() &&
+                 to_stamp_time(stamp) - first_fix_stamp_.value() <= antenna_transform_grace_period;
       reported = transform_unavailable_reported_;
       break;
 
