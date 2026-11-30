@@ -517,7 +517,8 @@ protected:
     for (size_t i = 0; i < params_.extend_state_step; ++i) {
       ekf_localizer_->accumulate_delay_time(params_.ekf_dt);
     }
-    ekf_localizer_->predict_with_delay(params_.ekf_dt);
+    std::vector<CoreWarning> warnings;
+    ekf_localizer_->predict_with_delay(params_.ekf_dt, warnings);
   }
 
   HyperParameters params_;
@@ -626,6 +627,40 @@ TEST_F(MeasurementUpdatePose, RejectsOnMahalanobisGate)
   EXPECT_GT(diag.mahalanobis_distance, 0.0);
 }
 
+TEST_F(MeasurementUpdatePose, RejectsOnKalmanUpdateFailure)
+{
+  using COV_IDX = autoware_utils_geometry::xyzrpy_covariance_index::XYZRPY_COV_IDX;
+  const rclcpp::Time t_curr(100, 0, RCL_ROS_TIME);
+
+  // A NaN in the measurement covariance passes the delay, NaN/Inf (measurement vector only) and
+  // Mahalanobis (EKF covariance only) gates, but makes the Kalman gain non-finite inside
+  // updateWithDelay, so the update itself fails and must be treated as no update.
+  auto pose = make_pose(1.0, 2.0, 0.0, "map", t_curr);
+  pose.pose.covariance[COV_IDX::X_X] = std::numeric_limits<double>::quiet_NaN();
+
+  const auto pose_before = ekf_localizer_->get_current_pose(false);
+  const auto cov_before = ekf_localizer_->get_current_pose_covariance();
+
+  std::vector<CoreWarning> warnings;
+  EKFDiagnosticInfo diag;
+  const bool ok = ekf_localizer_->measurement_update_pose(pose, t_curr.seconds(), diag, warnings);
+
+  EXPECT_FALSE(ok);
+  // The failure happens after the gates, so both gates are still marked passed.
+  EXPECT_TRUE(diag.is_passed_delay_gate);
+  EXPECT_TRUE(diag.is_passed_mahalanobis_gate);
+
+  // The rejected measurement must leave the state and covariance untouched.
+  const auto pose_after = ekf_localizer_->get_current_pose(false);
+  EXPECT_DOUBLE_EQ(pose_after.pose.position.x, pose_before.pose.position.x);
+  EXPECT_DOUBLE_EQ(pose_after.pose.position.y, pose_before.pose.position.y);
+  EXPECT_DOUBLE_EQ(pose_after.pose.position.z, pose_before.pose.position.z);
+  const auto cov_after = ekf_localizer_->get_current_pose_covariance();
+  EXPECT_DOUBLE_EQ(cov_after[COV_IDX::X_X], cov_before[COV_IDX::X_X]);
+  EXPECT_DOUBLE_EQ(cov_after[COV_IDX::Y_Y], cov_before[COV_IDX::Y_Y]);
+  EXPECT_DOUBLE_EQ(cov_after[COV_IDX::YAW_YAW], cov_before[COV_IDX::YAW_YAW]);
+}
+
 // ---------------------------------------------------------------------------
 // measurement_update_twist: success and safety-critical rejection branches
 // ---------------------------------------------------------------------------
@@ -647,7 +682,8 @@ protected:
     for (size_t i = 0; i < params_.extend_state_step; ++i) {
       ekf_localizer_->accumulate_delay_time(params_.ekf_dt);
     }
-    ekf_localizer_->predict_with_delay(params_.ekf_dt);
+    std::vector<CoreWarning> warnings;
+    ekf_localizer_->predict_with_delay(params_.ekf_dt, warnings);
   }
 
   HyperParameters params_;
@@ -746,6 +782,38 @@ TEST_F(MeasurementUpdateTwist, RejectsOnMahalanobisGate)
   EXPECT_TRUE(diag.is_passed_delay_gate);
   EXPECT_FALSE(diag.is_passed_mahalanobis_gate);
   EXPECT_GT(diag.mahalanobis_distance, 0.0);
+}
+
+TEST_F(MeasurementUpdateTwist, RejectsOnKalmanUpdateFailure)
+{
+  using COV_IDX = autoware_utils_geometry::xyzrpy_covariance_index::XYZRPY_COV_IDX;
+  const rclcpp::Time t_curr(100, 0, RCL_ROS_TIME);
+
+  // A NaN in the measurement covariance passes the delay, NaN/Inf (measurement vector only) and
+  // Mahalanobis (EKF covariance only) gates, but makes the Kalman gain non-finite inside
+  // updateWithDelay, so the update itself fails and must be treated as no update.
+  auto twist = make_twist(3.0, 1.0, "base_link", t_curr);
+  twist.twist.covariance[COV_IDX::X_X] = std::numeric_limits<double>::quiet_NaN();
+
+  const auto twist_before = ekf_localizer_->get_current_twist();
+  const auto cov_before = ekf_localizer_->get_current_twist_covariance();
+
+  std::vector<CoreWarning> warnings;
+  EKFDiagnosticInfo diag;
+  const bool ok = ekf_localizer_->measurement_update_twist(twist, t_curr.seconds(), diag, warnings);
+
+  EXPECT_FALSE(ok);
+  // The failure happens after the gates, so both gates are still marked passed.
+  EXPECT_TRUE(diag.is_passed_delay_gate);
+  EXPECT_TRUE(diag.is_passed_mahalanobis_gate);
+
+  // The rejected measurement must leave the state and covariance untouched.
+  const auto twist_after = ekf_localizer_->get_current_twist();
+  EXPECT_DOUBLE_EQ(twist_after.twist.linear.x, twist_before.twist.linear.x);
+  EXPECT_DOUBLE_EQ(twist_after.twist.angular.z, twist_before.twist.angular.z);
+  const auto cov_after = ekf_localizer_->get_current_twist_covariance();
+  EXPECT_DOUBLE_EQ(cov_after[COV_IDX::X_X], cov_before[COV_IDX::X_X]);
+  EXPECT_DOUBLE_EQ(cov_after[COV_IDX::YAW_YAW], cov_before[COV_IDX::YAW_YAW]);
 }
 
 }  // namespace autoware::ekf_localizer
