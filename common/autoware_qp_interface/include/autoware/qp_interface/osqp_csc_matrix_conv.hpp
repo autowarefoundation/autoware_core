@@ -17,9 +17,16 @@
 
 #include <Eigen/Core>
 
-#include <osqp/glob_opts.h>
+#include <osqp/osqp.h>
 
 #include <vector>
+
+// Only OSQP 1.x installs osqp_api_types.h. It renamed c_float and c_int to OSQPFloat and OSQPInt.
+#if __has_include(<osqp/osqp_api_types.h>)
+#define AUTOWARE_QP_INTERFACE_OSQP_1
+using c_float = OSQPFloat;
+using c_int = OSQPInt;
+#endif
 
 namespace autoware::qp_interface
 {

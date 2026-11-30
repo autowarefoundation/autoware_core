@@ -16,11 +16,18 @@
 #define AUTOWARE__OSQP_INTERFACE__CSC_MATRIX_CONV_HPP_
 
 #include "autoware/osqp_interface/visibility_control.hpp"
-#include "osqp/glob_opts.h"  // for 'c_int' type ('long' or 'long long')
+#include "osqp/osqp.h"
 
 #include <Eigen/Core>
 
 #include <vector>
+
+// Only OSQP 1.x installs osqp_api_types.h. It renamed c_float and c_int to OSQPFloat and OSQPInt.
+#if __has_include("osqp/osqp_api_types.h")
+#define AUTOWARE_OSQP_INTERFACE_OSQP_1
+using c_float = OSQPFloat;
+using c_int = OSQPInt;
+#endif
 
 namespace autoware::osqp_interface
 {

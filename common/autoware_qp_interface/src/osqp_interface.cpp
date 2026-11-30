@@ -50,7 +50,7 @@ std::string status_to_string(c_int status_val)
       return "OSQP_NON_CVX";
     case OSQP_UNSOLVED:
       return "OSQP_UNSOLVED";
-#ifdef OSQP_TIME_LIMIT_REACHED
+#if defined(AUTOWARE_QP_INTERFACE_OSQP_1) || defined(OSQP_TIME_LIMIT_REACHED)
     case OSQP_TIME_LIMIT_REACHED:
       return "OSQP_TIME_LIMIT_REACHED";
 #endif
@@ -58,6 +58,17 @@ std::string status_to_string(c_int status_val)
       return "OSQP_UNKNOWN";
   }
 }
+
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+// OSQP 1.x updates the settings of a solver in one call, so change one field of a copy.
+template <typename Field, typename Value>
+void updateSetting(OSQPSolver * solver, Field OSQPSettings::* field, const Value value)
+{
+  OSQPSettings settings = *solver->settings;
+  settings.*field = static_cast<Field>(value);
+  osqp_update_settings(solver, &settings);
+}
+#endif
 }  // namespace
 
 namespace autoware::qp_interface
@@ -68,7 +79,9 @@ OSQPInterface::OSQPInterface(
 : QPInterface(enable_warm_start), work_{nullptr, OSQPWorkspaceDeleter}
 {
   settings_ = std::make_unique<OSQPSettings>();
+#ifndef AUTOWARE_QP_INTERFACE_OSQP_1
   data_ = std::make_unique<OSQPData>();
+#endif
 
   if (settings_) {
     osqp_set_default_settings(settings_.get());
@@ -77,10 +90,15 @@ OSQPInterface::OSQPInterface(
     settings_->eps_abs = eps_abs;
     settings_->eps_prim_inf = 1.0E-4;
     settings_->eps_dual_inf = 1.0E-4;
-    settings_->warm_start = enable_warm_start;
     settings_->max_iter = max_iteration;
     settings_->verbose = verbose;
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+    settings_->warm_starting = enable_warm_start;
+    settings_->polishing = polish;
+#else
+    settings_->warm_start = enable_warm_start;
     settings_->polish = polish;
+#endif
   }
   exitflag_ = 0;
   // latest_work_info_ is value-initialized (all members zeroed) at its declaration. status_val == 0
@@ -109,8 +127,10 @@ OSQPInterface::OSQPInterface(
 
 OSQPInterface::~OSQPInterface()
 {
+#ifndef AUTOWARE_QP_INTERFACE_OSQP_1
   if (data_->P) free(data_->P);
   if (data_->A) free(data_->A);
+#endif
 }
 
 void OSQPInterface::initializeProblemImpl(
@@ -126,6 +146,24 @@ void OSQPInterface::initializeCSCProblemImpl(
   CSC_Matrix P_csc, CSC_Matrix A_csc, const std::vector<double> & q, const std::vector<double> & l,
   const std::vector<double> & u)
 {
+  param_n_ = static_cast<int>(q.size());
+
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  const auto m = static_cast<OSQPInt>(l.size());
+  OSQPCscMatrix P;
+  OSQPCscMatrix_set_data(
+    &P, param_n_, param_n_, static_cast<OSQPInt>(P_csc.vals_.size()), P_csc.vals_.data(),
+    P_csc.row_idxs_.data(), P_csc.col_idxs_.data());
+  OSQPCscMatrix A;
+  OSQPCscMatrix_set_data(
+    &A, m, param_n_, static_cast<OSQPInt>(A_csc.vals_.size()), A_csc.vals_.data(),
+    A_csc.row_idxs_.data(), A_csc.col_idxs_.data());
+
+  OSQPSolver * solver = nullptr;
+  exitflag_ =
+    osqp_setup(&solver, &P, q.data(), &A, l.data(), u.data(), m, param_n_, settings_.get());
+  work_.reset(solver);
+#else
   // Dynamic float arrays
   std::vector<double> q_tmp(q.begin(), q.end());
   std::vector<double> l_tmp(l.begin(), l.end());
@@ -137,7 +175,6 @@ void OSQPInterface::initializeCSCProblemImpl(
   /**********************
    * OBJECTIVE FUNCTION
    **********************/
-  param_n_ = static_cast<int>(q.size());
   data_->m = static_cast<int>(l.size());
 
   /*****************
@@ -160,10 +197,11 @@ void OSQPInterface::initializeCSCProblemImpl(
   OSQPWorkspace * workspace;
   exitflag_ = osqp_setup(&workspace, data_.get(), settings_.get());
   work_.reset(workspace);
+#endif
   work__initialized = true;
 }
 
-void OSQPInterface::OSQPWorkspaceDeleter(OSQPWorkspace * ptr) noexcept
+void OSQPInterface::OSQPWorkspaceDeleter(Workspace * ptr) noexcept
 {
   if (ptr != nullptr) {
     osqp_cleanup(ptr);
@@ -174,7 +212,11 @@ void OSQPInterface::updateEpsAbs(const double eps_abs)
 {
   settings_->eps_abs = eps_abs;  // for default setting
   if (work__initialized) {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+    updateSetting(work_.get(), &OSQPSettings::eps_abs, eps_abs);
+#else
     osqp_update_eps_abs(work_.get(), eps_abs);  // for current work
+#endif
   }
 }
 
@@ -182,7 +224,11 @@ void OSQPInterface::updateEpsRel(const double eps_rel)
 {
   settings_->eps_rel = eps_rel;  // for default setting
   if (work__initialized) {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+    updateSetting(work_.get(), &OSQPSettings::eps_rel, eps_rel);
+#else
     osqp_update_eps_rel(work_.get(), eps_rel);  // for current work
+#endif
   }
 }
 
@@ -190,7 +236,11 @@ void OSQPInterface::updateMaxIter(const int max_iter)
 {
   settings_->max_iter = max_iter;  // for default setting
   if (work__initialized) {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+    updateSetting(work_.get(), &OSQPSettings::max_iter, max_iter);
+#else
     osqp_update_max_iter(work_.get(), max_iter);  // for current work
+#endif
   }
 }
 
@@ -198,7 +248,11 @@ void OSQPInterface::updateVerbose(const bool is_verbose)
 {
   settings_->verbose = is_verbose;  // for default setting
   if (work__initialized) {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+    updateSetting(work_.get(), &OSQPSettings::verbose, is_verbose);
+#else
     osqp_update_verbose(work_.get(), is_verbose);  // for current work
+#endif
   }
 }
 
@@ -219,7 +273,11 @@ void OSQPInterface::updateAlpha(const double alpha)
 {
   settings_->alpha = alpha;
   if (work__initialized) {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+    updateSetting(work_.get(), &OSQPSettings::alpha, alpha);
+#else
     osqp_update_alpha(work_.get(), alpha);
+#endif
   }
 }
 
@@ -230,10 +288,17 @@ void OSQPInterface::updateScaling(const int scaling)
 
 void OSQPInterface::updatePolish(const bool polish)
 {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  settings_->polishing = polish;
+  if (work__initialized) {
+    updateSetting(work_.get(), &OSQPSettings::polishing, polish);
+  }
+#else
   settings_->polish = polish;
   if (work__initialized) {
     osqp_update_polish(work_.get(), polish);
   }
+#endif
 }
 
 void OSQPInterface::updatePolishRefinementIteration(const int polish_refine_iter)
@@ -245,7 +310,11 @@ void OSQPInterface::updatePolishRefinementIteration(const int polish_refine_iter
 
   settings_->polish_refine_iter = polish_refine_iter;
   if (work__initialized) {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+    updateSetting(work_.get(), &OSQPSettings::polish_refine_iter, polish_refine_iter);
+#else
     osqp_update_polish_refine_iter(work_.get(), polish_refine_iter);
+#endif
   }
 }
 
@@ -258,7 +327,11 @@ void OSQPInterface::updateCheckTermination(const int check_termination)
 
   settings_->check_termination = check_termination;
   if (work__initialized) {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+    updateSetting(work_.get(), &OSQPSettings::check_termination, check_termination);
+#else
     osqp_update_check_termination(work_.get(), check_termination);
+#endif
   }
 }
 
@@ -274,7 +347,11 @@ bool OSQPInterface::setPrimalVariables(const std::vector<double> & primal_variab
     return false;
   }
 
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  const auto result = osqp_warm_start(work_.get(), primal_variables.data(), OSQP_NULL);
+#else
   const auto result = osqp_warm_start_x(work_.get(), primal_variables.data());
+#endif
   if (result != 0) {
     std::cerr << "Failed to set primal variables for warm start" << std::endl;
     return false;
@@ -289,7 +366,11 @@ bool OSQPInterface::setDualVariables(const std::vector<double> & dual_variables)
     return false;
   }
 
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  const auto result = osqp_warm_start(work_.get(), OSQP_NULL, dual_variables.data());
+#else
   const auto result = osqp_warm_start_y(work_.get(), dual_variables.data());
+#endif
   if (result != 0) {
     std::cerr << "Failed to set dual variables for warm start" << std::endl;
     return false;
@@ -310,12 +391,24 @@ void OSQPInterface::updateP(const Eigen::MatrixXd & P_new)
   c_int P_elem_N = P_sparse.nonZeros();
   */
   CSC_Matrix P_csc = calCSCMatrixTrapezoidal(P_new);
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  osqp_update_data_mat(
+    work_.get(), P_csc.vals_.data(), OSQP_NULL, static_cast<c_int>(P_csc.vals_.size()), OSQP_NULL,
+    OSQP_NULL, 0);
+#else
   osqp_update_P(work_.get(), P_csc.vals_.data(), OSQP_NULL, static_cast<c_int>(P_csc.vals_.size()));
+#endif
 }
 
 void OSQPInterface::updateCscP(const CSC_Matrix & P_csc)
 {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  osqp_update_data_mat(
+    work_.get(), P_csc.vals_.data(), OSQP_NULL, static_cast<c_int>(P_csc.vals_.size()), OSQP_NULL,
+    OSQP_NULL, 0);
+#else
   osqp_update_P(work_.get(), P_csc.vals_.data(), OSQP_NULL, static_cast<c_int>(P_csc.vals_.size()));
+#endif
 }
 
 void OSQPInterface::updateA(const Eigen::MatrixXd & A_new)
@@ -328,36 +421,64 @@ void OSQPInterface::updateA(const Eigen::MatrixXd & A_new)
   c_int A_elem_N = A_sparse.nonZeros();
   */
   CSC_Matrix A_csc = calCSCMatrix(A_new);
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  osqp_update_data_mat(
+    work_.get(), OSQP_NULL, OSQP_NULL, 0, A_csc.vals_.data(), OSQP_NULL,
+    static_cast<c_int>(A_csc.vals_.size()));
+#else
   osqp_update_A(work_.get(), A_csc.vals_.data(), OSQP_NULL, static_cast<c_int>(A_csc.vals_.size()));
+#endif
   return;
 }
 
 void OSQPInterface::updateCscA(const CSC_Matrix & A_csc)
 {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  osqp_update_data_mat(
+    work_.get(), OSQP_NULL, OSQP_NULL, 0, A_csc.vals_.data(), OSQP_NULL,
+    static_cast<c_int>(A_csc.vals_.size()));
+#else
   osqp_update_A(work_.get(), A_csc.vals_.data(), OSQP_NULL, static_cast<c_int>(A_csc.vals_.size()));
+#endif
 }
 
 void OSQPInterface::updateQ(const std::vector<double> & q_new)
 {
   // OSQP takes a const c_float* (== const double*), so the vector data can be
   // passed directly without copying into a temporary.
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  osqp_update_data_vec(work_.get(), q_new.data(), OSQP_NULL, OSQP_NULL);
+#else
   osqp_update_lin_cost(work_.get(), q_new.data());
+#endif
 }
 
 void OSQPInterface::updateL(const std::vector<double> & l_new)
 {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  osqp_update_data_vec(work_.get(), OSQP_NULL, l_new.data(), OSQP_NULL);
+#else
   osqp_update_lower_bound(work_.get(), l_new.data());
+#endif
 }
 
 void OSQPInterface::updateU(const std::vector<double> & u_new)
 {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  osqp_update_data_vec(work_.get(), OSQP_NULL, OSQP_NULL, u_new.data());
+#else
   osqp_update_upper_bound(work_.get(), u_new.data());
+#endif
 }
 
 void OSQPInterface::updateBounds(
   const std::vector<double> & l_new, const std::vector<double> & u_new)
 {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  osqp_update_data_vec(work_.get(), OSQP_NULL, l_new.data(), u_new.data());
+#else
   osqp_update_bounds(work_.get(), l_new.data(), u_new.data());
+#endif
 }
 
 int OSQPInterface::getIterationNumber() const
@@ -383,7 +504,14 @@ int OSQPInterface::getPolishStatus() const
 std::vector<double> OSQPInterface::getDualSolution() const
 {
   double * sol_y = work_->solution->y;
-  std::vector<double> dual_solution(sol_y, sol_y + data_->m);
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  OSQPInt m = 0;
+  OSQPInt n = 0;
+  osqp_get_dimensions(work_.get(), &m, &n);
+#else
+  const c_int m = data_->m;
+#endif
+  std::vector<double> dual_solution(sol_y, sol_y + m);
   return dual_solution;
 }
 
