@@ -89,7 +89,9 @@ EuclideanClusterObjectDetector::cluster_standard(
   pcl::EuclideanClusterExtraction<pcl::PointXYZ> pcl_euclidean_cluster;
   pcl_euclidean_cluster.setClusterTolerance(param_.tolerance);
   pcl_euclidean_cluster.setMinClusterSize(1);
-  pcl_euclidean_cluster.setMaxClusterSize(param_.max_cluster_size);
+  // Do not bound the clusters here. PCL would drop an oversized cluster without a count.
+  // The check below applies `max_cluster_size` and counts the skipped clusters.
+  pcl_euclidean_cluster.setMaxClusterSize(static_cast<int>(pointcloud_ptr->size()));
   pcl_euclidean_cluster.setSearchMethod(tree);
   pcl_euclidean_cluster.setInputCloud(pointcloud_ptr);
   pcl_euclidean_cluster.extract(cluster_indices);
@@ -185,28 +187,24 @@ VoxelGridBasedEuclideanClusterDetector::cluster_voxel_grid(
   pcl::EuclideanClusterExtraction<pcl::PointXYZ> ec;
   ec.setClusterTolerance(param_.tolerance);
   ec.setMinClusterSize(1);
-  ec.setMaxClusterSize(param_.max_cluster_size);
+  // `max_cluster_size` counts points, not voxels, so do not bound the voxel clusters here.
+  // A voxel cluster dropped here would vanish without a count. Step 7 applies the limit to the
+  // raw points and counts the skipped clusters.
+  ec.setMaxClusterSize(static_cast<int>(flattened_centroids->points.size()));
   ec.setSearchMethod(tree);
   ec.setInputCloud(flattened_centroids);
   ec.extract(cluster_indices);
 
-  // 4. Create map to search cluster index from voxel grid index
+  // 4. Create map from centroid index to cluster index
+  // `centroid_idx` is the value that `getCentroidIndexAt()` returns for the raw points in
+  // step 5, so the loop uses it as the map key. Do not recompute the key from the centroid
+  // coordinates. Float rounding at cell boundaries then loses points.
   std::unordered_map<int, size_t> voxel_to_cluster_map;
   voxel_to_cluster_map.reserve(voxel_centroids->points.size());
 
   for (size_t cluster_id = 0; cluster_id < cluster_indices.size(); ++cluster_id) {
     for (const auto & centroid_idx : cluster_indices[cluster_id].indices) {
-      const auto & p = voxel_centroids->points[centroid_idx];
-
-// Temporarily disable array-bounds warning for this specific PCL function call
-// This is a known issue with PCL 1.14 and GCC 13 due to Eigen alignment
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Warray-bounds"
-      int voxel_1d_idx =
-        voxel_grid.getCentroidIndexAt(voxel_grid.getGridCoordinates(p.x, p.y, p.z));
-#pragma GCC diagnostic pop
-
-      voxel_to_cluster_map[voxel_1d_idx] = cluster_id;
+      voxel_to_cluster_map[centroid_idx] = cluster_id;
     }
   }
 
@@ -214,13 +212,15 @@ VoxelGridBasedEuclideanClusterDetector::cluster_voxel_grid(
   std::vector<pcl::PointCloud<pcl::PointXYZ>> temp_clusters(cluster_indices.size());
 
   for (const auto & point : input_cloud->points) {
+// Temporarily disable array-bounds warning for this specific PCL function call
+// This is a known issue with PCL 1.14 and GCC 13 due to Eigen alignment
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Warray-bounds"
-    int voxel_1d_idx =
+    int centroid_idx =
       voxel_grid.getCentroidIndexAt(voxel_grid.getGridCoordinates(point.x, point.y, point.z));
 #pragma GCC diagnostic pop
 
-    auto map_it = voxel_to_cluster_map.find(voxel_1d_idx);
+    auto map_it = voxel_to_cluster_map.find(centroid_idx);
     if (map_it != voxel_to_cluster_map.end()) {
       size_t target_cluster_id = map_it->second;
 

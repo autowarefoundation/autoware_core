@@ -31,6 +31,10 @@ on:
         default: true
         required: false
         type: boolean
+      upload-coverage:
+        default: false
+        required: false
+        type: boolean
 
 env:
   CC: /usr/lib/ccache/gcc
@@ -74,6 +78,8 @@ jobs:
       - name: Get modified packages
         id: get-modified-packages
         uses: autowarefoundation/autoware-github-actions/get-modified-packages@v1
+        with:
+          base-ref: ${{ github.event.pull_request.base.ref }}
 
       - name: Create ccache directory
         run: |
@@ -141,6 +147,11 @@ jobs:
         run: du -sh ${CCACHE_DIR} && ccache -s
         shell: bash
 
+      - name: Enable interface type-hash freshness gate (Jazzy only)
+        if: ${{ inputs.rosdistro == 'jazzy' }}
+        run: echo "AUTOWARE_CIS_CHECK_TYPE_HASHES=1" >> "${GITHUB_ENV}"
+        shell: bash
+
       - name: Test
         id: test
         if: ${{ steps.get-modified-packages.outputs.modified-packages != '' }}
@@ -153,14 +164,16 @@ jobs:
           underlay-workspace: /opt/autoware
 
       - name: Upload coverage to CodeCov
-        if: ${{ steps.test.outputs.coverage-report-files != '' && !inputs.above }}
-        uses: codecov/codecov-action@v4
+        if: ${{ steps.test.outputs.coverage-report-files != '' && inputs.upload-coverage }}
+        # No flag: a PR upload with the full-suite flag would replace the carried-forward baseline.
+        uses: codecov/codecov-action@v6
         with:
           files: ${{ steps.test.outputs.coverage-report-files }}
           fail_ci_if_error: false
           verbose: true
-          flags: differential-${{ inputs.rosdistro }}
           token: ${{ secrets.codecov-token }}
+          disable_search: true
+          plugins: noop
 
       - name: Show disk space after the tasks
         run: df -h
@@ -191,11 +204,15 @@ jobs:
       - name: Get modified packages
         id: get-modified-packages
         uses: autowarefoundation/autoware-github-actions/get-modified-packages@v1
+        with:
+          base-ref: ${{ github.event.pull_request.base.ref }}
 
       - name: Get changed files (existing files only, excluding header-only packages)
         id: get-changed-files
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
-          changed_files=$(git diff --diff-filter=d --name-only "origin/${{ github.base_ref }}"...HEAD | { grep -E '\.(cpp|hpp)$' || true; } | { grep -Ev '(^|/)test/' || true; } | while read -r file; do [ -e "$file" ] && echo -n "$file "; done)
+          changed_files=$(git diff --diff-filter=d --name-only "origin/${BASE_REF}"...HEAD | { grep -E '\.(cpp|hpp)$' || true; } | { grep -Ev '(^|/)test/' || true; } | while read -r file; do [ -e "$file" ] && echo -n "$file "; done)
 
           # Exclude files belonging to header-only packages (no .cpp in src/).
           # These packages don't generate compile_commands.json, which causes clang-tidy to fail.

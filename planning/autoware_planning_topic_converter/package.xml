@@ -1,12 +1,11 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>autoware_planning_topic_converter</name>
-  <version>1.9.0</version>
+  <version>1.10.0</version>
   <description>The autoware_planning_topic_converter package</description>
 
   <maintainer email="satoshi.ota@tier4.jp">Satoshi OTA</maintainer>
   <maintainer email="shumpei.wakabayashi@tier4.jp">Shumpei Wakabayashi</maintainer>
-  <maintainer email="kosuke.takeuchi@tier4.jp">Kosuke Takeuchi</maintainer>
 
   <license>Apache License 2.0</license>
 

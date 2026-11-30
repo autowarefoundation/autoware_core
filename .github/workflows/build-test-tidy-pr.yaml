@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   check_if_relevant_files_changed:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       run_required: ${{ steps.changed-files.outputs.any_changed }}
     steps:
@@ -92,6 +92,7 @@ jobs:
       container: ghcr.io/autowarefoundation/autoware:core-dependencies-jazzy
       above: false
       run-condition: ${{ needs.require-label.outputs.result == 'true' }}
+      upload-coverage: true
     secrets:
       codecov-token: ${{ secrets.CODECOV_TOKEN }}
 

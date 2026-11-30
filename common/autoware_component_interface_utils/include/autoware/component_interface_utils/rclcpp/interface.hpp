@@ -15,6 +15,8 @@
 #ifndef AUTOWARE__COMPONENT_INTERFACE_UTILS__RCLCPP__INTERFACE_HPP_
 #define AUTOWARE__COMPONENT_INTERFACE_UTILS__RCLCPP__INTERFACE_HPP_
 
+#include "autoware/component_interface_utils/rclcpp/registration.hpp"
+
 #include <rclcpp/rclcpp.hpp>
 
 #include <rclcpp/version.h>
@@ -33,7 +35,10 @@
 #endif
 
 #include <memory>
+#include <mutex>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace autoware::component_interface_utils
 {
@@ -44,17 +49,21 @@ namespace autoware::component_interface_utils
 /// ("off" | "metadata" | "contents", default "off"). Service-call tracing is
 /// provided by ROS 2 service introspection (see the service wrappers), not a
 /// custom log topic.
+template <class NodeT = rclcpp::Node>
 struct NodeInterface
 {
   using SharedPtr = std::shared_ptr<NodeInterface>;
+  using NodeType = NodeT;
 
-  explicit NodeInterface(rclcpp::Node * node) : node(node)
+  /// D is deduced separately from NodeT so a derived node does not hijack it, as in NodeAdaptor.
+  template <class D>
+  explicit NodeInterface(D * node) : node(node)
   {
 #if AUTOWARE_COMPONENT_INTERFACE_UTILS_RCLCPP_GE_IRON
     const std::string param = "component_interface.service_introspection";
     const std::string mode = node->has_parameter(param)
                                ? node->get_parameter(param).as_string()
-                               : node->declare_parameter<std::string>(param, "off");
+                               : node->template declare_parameter<std::string>(param, "off");
     if (mode == "contents") {
       introspection_state = RCL_SERVICE_INTROSPECTION_CONTENTS;
     } else if (mode == "metadata") {
@@ -65,10 +74,30 @@ struct NodeInterface
 #endif
   }
 
-  rclcpp::Node * node;
+  NodeT * node;
 #if AUTOWARE_COMPONENT_INTERFACE_UTILS_RCLCPP_GE_IRON
   rcl_service_introspection_state_t introspection_state = RCL_SERVICE_INTROSPECTION_OFF;
 #endif
+
+  /// Append one endpoint record. Called by the create/init implementation
+  /// layer; thread-safe because composed nodes may construct interfaces from
+  /// multiple callback groups.
+  void register_interface(InterfaceRecord record)
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    records_.push_back(std::move(record));
+  }
+
+  /// Snapshot of everything this node registered.
+  std::vector<InterfaceRecord> manifest() const
+  {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return records_;
+  }
+
+private:
+  mutable std::mutex mutex_;
+  std::vector<InterfaceRecord> records_;
 };
 
 }  // namespace autoware::component_interface_utils
