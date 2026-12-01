@@ -541,7 +541,8 @@ std::vector<double> OSQPInterface::optimize(
 
   // show polish status if not successful
   const int status_polish = static_cast<int>(latest_work_info_.status_polish);
-  if (status_polish != 1) {
+  // OSQP 1.x: 2 means that polishing found no active set and skipped, which is not an error.
+  if (status_polish != 1 && status_polish != 2) {
     const auto msg = status_polish == 0    ? "unperformed"
                      : status_polish == -1 ? "unsuccessful"
                                            : "unknown";
