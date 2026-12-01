@@ -18,10 +18,10 @@
 
 #include <autoware_utils_geometry/geometry.hpp>
 #include <rclcpp/duration.hpp>
-
-#include <gtest/gtest.h>
 #include <tf2/LinearMath/Quaternion.hpp>
 #include <tf2/LinearMath/Vector3.hpp>
+
+#include <gtest/gtest.h>
 
 #include <cmath>
 #include <vector>
