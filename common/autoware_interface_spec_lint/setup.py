@@ -31,7 +31,7 @@ setup(
     maintainer_email="yutaka.kondo@tier4.jp",
     description="Config-driven CI lint for the Autoware component interface specs",
     license="Apache License 2.0",
-    tests_require=["pytest"],
+    extras_require={"test": ["pytest"]},
     entry_points={
         "console_scripts": [
             "ament_autoware_interface_spec_lint = autoware_interface_spec_lint.main:main",
