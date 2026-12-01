@@ -4,6 +4,10 @@ project(autoware_osqp_interface)
 find_package(autoware_cmake REQUIRED)
 autoware_package()
 
+# osqp_vendor exports the plain name "osqp", which is not a target. This package links osqp::osqp below.
+# TODO: remove this when the osqp_vendor fix is released: https://github.com/moveit/osqp_vendor/pull/4
+list(REMOVE_ITEM osqp_vendor_TARGETS osqp)
+
 find_package(Eigen3 REQUIRED)
 
 # after find_package(osqp_vendor) in ament_auto_find_build_dependencies
