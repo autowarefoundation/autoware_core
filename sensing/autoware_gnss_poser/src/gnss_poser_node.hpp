@@ -45,6 +45,7 @@ public:
 
 private:
   GnssPoserParams declare_gnss_poser_params();
+  OrientationSource declare_orientation_source();
 
   void callback_map_projector_info(
     const AUTOWARE_MESSAGE_CONST_SHARED_PTR(autoware_map_msgs::msg::MapProjectorInfo) & msg);
@@ -70,6 +71,8 @@ private:
   // spin(), the cancel is lost and the destructor waits forever in join()
   // (https://github.com/ros2/rclcpp/issues/3172).
   const std::string base_frame_;
+  // Read from orientation_source, or from use_gnss_ins_orientation when only that is set.
+  const OrientationSource orientation_source_;
   GnssPoser gnss_poser_;
 
   tf2::BufferCore tf2_buffer_;
