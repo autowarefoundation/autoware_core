@@ -63,6 +63,7 @@
 #include <exception>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <ostream>
 #include <stdexcept>
 #include <string>
@@ -509,12 +510,15 @@ protected:
   // Waits until `gnss_fixed` has been received `count` times. The node publishes it for every fix
   // that passes the projector gates, fixed or not, so it marks that fix as processed. Then pumps
   // for one more delivery budget so that the remaining outputs of the same callback, if any, have
-  // landed before a count is asserted.
-  void wait_for_gnss_fixed(std::size_t count)
+  // landed before a count is asserted. Returns the latest `gnss_fixed`, or std::nullopt when fewer
+  // than `count` arrived within the wait budget.
+  std::optional<BoolStamped> wait_for_gnss_fixed(std::size_t count)
   {
-    ASSERT_TRUE(pump_until([this, count] { return peer_->fixed_flags.size() >= count; }))
-      << "expected " << count << " gnss_fixed messages, got " << peer_->fixed_flags.size();
+    if (!pump_until([this, count] { return peer_->fixed_flags.size() >= count; })) {
+      return std::nullopt;
+    }
     pump(delivery_budget);
+    return peer_->fixed_flags.back();
   }
 
   // Waits until every output of an accepted fix (gnss_fixed, gnss_pose, gnss_pose_cov and the
@@ -583,22 +587,31 @@ protected:
     pump(delivery_budget);
   }
 
-  // True once every topic of the node is visible with its message type.
-  bool all_topics_discovered()
+  // True once every endpoint of the node is visible with its message type. The peer has its own
+  // endpoints on the same topics, so a topic name alone can be visible before the node's endpoint.
+  // The owner node name of an endpoint can also arrive after the endpoint matched.
+  bool all_gnss_poser_endpoints_discovered()
   {
-    const auto topics = peer_->get_topic_names_and_types();
-    const auto has = [&](const std::string & name, const std::string & type) {
-      const auto it = topics.find(name);
-      return it != topics.end() &&
-             std::find(it->second.begin(), it->second.end(), type) != it->second.end();
+    const auto owned =
+      [](const std::vector<rclcpp::TopicEndpointInfo> & infos, const std::string & type) {
+        return std::any_of(infos.begin(), infos.end(), [&](const rclcpp::TopicEndpointInfo & info) {
+          return info.node_name() == "gnss_poser" && info.topic_type() == type;
+        });
+      };
+    const auto subscribes = [&](const std::string & name, const std::string & type) {
+      return owned(peer_->get_subscriptions_info_by_topic(name), type);
     };
-    return has("/fix", "sensor_msgs/msg/NavSatFix") &&
-           has("/autoware_orientation", "autoware_sensing_msgs/msg/GnssInsOrientationStamped") &&
-           has("/map/map_projector_info", "autoware_map_msgs/msg/MapProjectorInfo") &&
-           has("/gnss_pose", "geometry_msgs/msg/PoseStamped") &&
-           has("/gnss_pose_cov", "geometry_msgs/msg/PoseWithCovarianceStamped") &&
-           has("/gnss_fixed", "autoware_internal_debug_msgs/msg/BoolStamped") &&
-           has("/tf", "tf2_msgs/msg/TFMessage");
+    const auto publishes = [&](const std::string & name, const std::string & type) {
+      return owned(peer_->get_publishers_info_by_topic(name), type);
+    };
+    return subscribes("/fix", "sensor_msgs/msg/NavSatFix") &&
+           subscribes(
+             "/autoware_orientation", "autoware_sensing_msgs/msg/GnssInsOrientationStamped") &&
+           subscribes("/map/map_projector_info", "autoware_map_msgs/msg/MapProjectorInfo") &&
+           publishes("/gnss_pose", "geometry_msgs/msg/PoseStamped") &&
+           publishes("/gnss_pose_cov", "geometry_msgs/msg/PoseWithCovarianceStamped") &&
+           publishes("/gnss_fixed", "autoware_internal_debug_msgs/msg/BoolStamped") &&
+           publishes("/tf", "tf2_msgs/msg/TFMessage");
   }
 
   // build_node() followed by the MGRS projector info.
@@ -615,7 +628,9 @@ protected:
     for (const auto & fix : fixes) {
       const std::size_t processed = peer_->fixed_flags.size();
       send_fix(fix);
-      ASSERT_NO_FATAL_FAILURE(wait_for_gnss_fixed(processed + 1));
+      ASSERT_TRUE(wait_for_gnss_fixed(processed + 1).has_value())
+        << "expected " << processed + 1 << " gnss_fixed messages, got "
+        << peer_->fixed_flags.size();
     }
   }
 
@@ -873,7 +888,8 @@ TEST_F(GnssPoserNodeIntegration, Interface_TopicsAndQos)
   // Arrange
   ASSERT_NO_FATAL_FAILURE(build_node({}));
 
-  ASSERT_TRUE(pump_until([this] { return all_topics_discovered(); }, 10s));
+  ASSERT_TRUE(pump_until([this] { return all_gnss_poser_endpoints_discovered(); }, 10s))
+    << "the peer did not see every endpoint of gnss_poser";
 
   // Act
   // Subscriptions
@@ -907,6 +923,9 @@ TEST_F(GnssPoserNodeIntegration, Gate_FirstFixAfterMgrsProjector_PublishesOneOfE
 {
   // Arrange
   ASSERT_NO_FATAL_FAILURE(build_node({}));
+  // The antenna transform of the fixes: the identity, so that the processed fix gets a pose.
+  ASSERT_NO_FATAL_FAILURE(
+    broadcast_static_tf("gnss", "base_link", make_point(0.0, 0.0, 0.0), yaw_to_quaternion(0.0)));
   // No projector info yet: the fix is dropped, and not even gnss_fixed is published.
   send_fix(make_reference_fix());
   // A LOCAL projector arriving changes nothing, neither by itself nor for the next fix.
@@ -936,6 +955,9 @@ TEST_P(GnssPoserBufferedPubMethod, MethodBuffered_PubMethodParameter_SelectsTheM
   // Arrange
   ASSERT_NO_FATAL_FAILURE(
     build_node_with_mgrs_projector(make_buffer_params(GetParam().gnss_pose_pub_method, 3)));
+  // The antenna transform of the fixes: the identity, so that the pose is the combined position.
+  ASSERT_NO_FATAL_FAILURE(
+    broadcast_static_tf("gnss", "base_link", make_point(0.0, 0.0, 0.0), yaw_to_quaternion(0.0)));
   const auto fixes = make_average_fixes();
   const auto expected =
     GetParam().combine({project_mgrs(fixes[0]), project_mgrs(fixes[1]), project_mgrs(fixes[2])});
@@ -1018,29 +1040,25 @@ TEST_F(GnssPoserNodeIntegration, Tf_StaticAntennaToBaseTransform_IsComposedAndBr
   EXPECT_EQ(peer_->broadcast_tfs.size(), 1U);
 }
 
-// The antenna frame is the fix's `header.frame_id`. A frame with no transform to base_frame, or a
-// frame equal to base_frame, yields the antenna pose unchanged (identity fallback); a known frame
-// gets the transform applied.
-//
-// NOTE(characterization): the unknown-frame case is a configuration error (the driver's frame_id
-// does not match any TF frame) that never resolves by waiting, yet the node keeps publishing the
-// antenna position as base_link, with the receiver's covariance and only a throttled warning. The
-// node does not distinguish this from a transform that is merely not available yet. The
-// frame_id == base_frame shortcut, by contrast, is a legitimate configuration.
-TEST_F(GnssPoserNodeIntegration, Tf_AntennaFrameComesFromFixHeader_UnknownFrameFallsBackToIdentity)
+// The antenna frame is the fix's `header.frame_id`. A frame with no transform to base_frame drops
+// the fix: the pose cannot be expressed in base_link, and `gnss_fixed` still reports the receiver's
+// status. A frame equal to base_frame needs no lookup and yields the antenna pose unchanged; a
+// known frame gets the transform applied.
+TEST_F(GnssPoserNodeIntegration, Tf_AntennaFrameComesFromFixHeader_UnknownFrameDropsTheFix)
 {
   // Arrange
   ASSERT_NO_FATAL_FAILURE(build_node_with_static_antenna_tf());
   const auto fix_unknown = make_reference_fix(NavSatStatus::STATUS_FIX, "some_other_antenna");
 
   // Act
-  // Frame from the header is what gets looked up; a frame without TF yields the antenna pose.
+  // Frame from the header is what gets looked up; a frame without TF drops the fix.
   send_fix(fix_unknown);
 
   // Assert
-  ASSERT_NO_FATAL_FAILURE(wait_for_outputs(1));
-  expect_point_near(last_pose().pose.position, project_mgrs(fix_unknown));
-  EXPECT_NEAR(yaw_of(last_pose().pose.orientation), M_PI / 2.0, angle_tolerance);
+  const auto fixed = wait_for_gnss_fixed(1);
+  ASSERT_TRUE(fixed.has_value()) << "gnss_fixed did not arrive";
+  expect_output_counts(1, 0, 0, 0);
+  EXPECT_TRUE(fixed->data);
 }
 
 TEST_F(GnssPoserNodeIntegration, Tf_AntennaFrameComesFromFixHeader_BaseFrameUsesIdentity)
