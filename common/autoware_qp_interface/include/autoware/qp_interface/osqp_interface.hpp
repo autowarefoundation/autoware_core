@@ -32,6 +32,12 @@ constexpr int OSQP_MAX_ITERATION = 20000;
 
 class OSQPInterface : public QPInterface
 {
+#ifdef AUTOWARE_QP_INTERFACE_OSQP_1
+  using Workspace = OSQPSolver;
+#else
+  using Workspace = OSQPWorkspace;
+#endif
+
 public:
   /// \brief Constructor without problem formulation
   OSQPInterface(
@@ -58,7 +64,7 @@ public:
     const c_float eps_abs = std::numeric_limits<c_float>::epsilon());
   ~OSQPInterface() override;
 
-  static void OSQPWorkspaceDeleter(OSQPWorkspace * ptr) noexcept;
+  static void OSQPWorkspaceDeleter(Workspace * ptr) noexcept;
 
   std::vector<double> optimize(
     CSC_Matrix P, CSC_Matrix A, const std::vector<double> & q, const std::vector<double> & l,
@@ -122,9 +128,11 @@ public:
   bool setDualVariables(const std::vector<double> & dual_variables);
 
 private:
-  std::unique_ptr<OSQPWorkspace, std::function<void(OSQPWorkspace *)>> work_;
+  std::unique_ptr<Workspace, std::function<void(Workspace *)>> work_;
   std::unique_ptr<OSQPSettings> settings_;
+#ifndef AUTOWARE_QP_INTERFACE_OSQP_1
   std::unique_ptr<OSQPData> data_;
+#endif
   // store last work info since work is cleaned up at every execution to prevent memory leak.
   // Value-initialized so that all members are zeroed before the first solve; the constructor
   // additionally sets status_val to OSQP_UNSOLVED so that getStatus()/isSolved() are deterministic
