@@ -24,18 +24,6 @@ namespace autoware::ndt_scan_matcher
 
 /**
  * \brief Declare every ROS parameter the node takes, and return them as plain values.
- *
- * The ROS-facing half of `HyperParameters`: it is the one place that knows the struct's fields
- * correspond to parameter names, so that holding the values costs no dependency on rclcpp. Only
- * the node calls it, once, at construction.
- *
- * `ndt.num_threads` is clamped up to 1, since a non-positive thread count would leave the NDT
- * unable to align anything.
- *
- * \param node the node to declare the parameters on.
- *
- * \throws std::runtime_error if `initial_pose_offset_model_x` and `initial_pose_offset_model_y`
- *         differ in length, since the two are read as coordinate pairs.
  */
 HyperParameters declare_hyper_parameters(autoware::agnocast_wrapper::Node * node);
 
