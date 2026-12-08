@@ -217,7 +217,7 @@ EKFUpdateResult EKFLocalizer::update_step(const rclcpp::Time & t_curr)
          "[EKF] Pose queue size ({}) is exceeding max_queue_size ({}). Consider increasing "
          "max_queue_size or reducing input frequency.",
          pose_queue_.size(), pose_queue_.max_queue_size()),
-       2000});
+       30000});
     pose_queue_.pop();
   }
 
@@ -227,7 +227,7 @@ EKFUpdateResult EKFLocalizer::update_step(const rclcpp::Time & t_curr)
          "[EKF] Twist queue size ({}) is exceeding max_queue_size ({}). Consider increasing "
          "max_queue_size or reducing input frequency.",
          twist_queue_.size(), twist_queue_.max_queue_size()),
-       2000});
+       30000});
     twist_queue_.pop();
   }
 
