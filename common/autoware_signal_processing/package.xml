@@ -15,7 +15,7 @@
   <author email="ali.boyali@tier4.jp">Ali BOYALI</author>
 
   <buildtool_depend>ament_cmake_auto</buildtool_depend>
-  <buildtool_depend>autoware_cmake</buildtool_depend>
+  <buildtool_depend version_gte="1.5.0">autoware_cmake</buildtool_depend>
   <depend>geometry_msgs</depend>
   <depend>libboost-dev</depend>
   <depend>rclcpp</depend>

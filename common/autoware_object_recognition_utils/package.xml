@@ -9,7 +9,7 @@
   <license>Apache License 2.0</license>
 
   <buildtool_depend>ament_cmake_auto</buildtool_depend>
-  <buildtool_depend>autoware_cmake</buildtool_depend>
+  <buildtool_depend version_gte="1.5.0">autoware_cmake</buildtool_depend>
 
   <depend>autoware_interpolation</depend>
   <depend>autoware_perception_msgs</depend>

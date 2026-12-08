@@ -60,5 +60,6 @@ if(BUILD_TESTING)
   target_link_libraries(${TEST_OSQP_INTERFACE_EXE} ${PROJECT_NAME})
 endif()
 
-autoware_ament_auto_package(INSTALL_TO_SHARE
+ament_export_dependencies(Eigen3)
+autoware_ament_auto_package(EXPORT_LIBRARY_TARGETS INSTALL_TO_SHARE
 )
