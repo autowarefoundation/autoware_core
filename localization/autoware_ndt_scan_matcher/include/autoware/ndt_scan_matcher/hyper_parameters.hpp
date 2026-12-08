@@ -37,16 +37,6 @@ enum class CovarianceEstimationType {
   MULTI_NDT_SCORE = 3,
 };
 
-/**
- * \brief Every tunable the node runs on, as plain values.
- *
- * Deliberately holds nothing but data: no ROS node, no parameter declaration, no validation that
- * needs either. That is what lets the modules doing the actual work take a `HyperParameters`
- * sub-struct by reference without any of them depending on rclcpp.
- *
- * Reading the values off a node is the other half, and lives in `hyper_parameters_loader.hpp` —
- * the only place that knows these names correspond to ROS parameters.
- */
 struct HyperParameters
 {
   struct Frame
