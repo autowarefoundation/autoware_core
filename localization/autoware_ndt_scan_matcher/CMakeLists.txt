@@ -106,8 +106,9 @@ if(BUILD_TESTING)
     TEST_NDT_BACKEND_INITIALIZE_THROWS)
   # The other heap allocator of Eigen. test_ndt_backend_loader skips its test in a build where
   # this definition does not change the allocator.
+  # PCL 1.15 warns about this allocator mismatch, which this variant creates on purpose.
   target_compile_definitions(test_ndt_backend_other_abi PRIVATE
-    EIGEN_MALLOC_ALREADY_ALIGNED=0)
+    EIGEN_MALLOC_ALREADY_ALIGNED=0 PCL_SILENCE_MALLOC_WARNING=1)
 
   if(NOT (DEFINED ENV{ENABLE_AGNOCAST} AND "$ENV{ENABLE_AGNOCAST}" STREQUAL "1"))
     add_launch_test(

@@ -76,14 +76,18 @@ if(BUILD_TESTING)
   # which only asks for *at least* C++17 and would silently follow a raised global default.
   # Deliberately outside the C++20 guard above: this is the surface the RHEL-8 GCC 8.5
   # build farm job still exercises, so the domain headers stay compile-tested there.
-  ament_auto_add_gtest(gtest_${PROJECT_NAME}_cxx17
-    test/gtest_main.cpp
-    test/test_cxx17_compat.cpp
-  )
-  set_target_properties(gtest_${PROJECT_NAME}_cxx17 PROPERTIES
-    CXX_STANDARD 17
-    CXX_STANDARD_REQUIRED ON
-    CXX_EXTENSIONS OFF)
+  # ROS 2 Lyrical raises every rclcpp consumer to C++20 through this target, so no target can stay
+  # on C++17 there.
+  if(NOT TARGET ament_cmake_ros_core::ament_ros_cxx_standard)
+    ament_auto_add_gtest(gtest_${PROJECT_NAME}_cxx17
+      test/gtest_main.cpp
+      test/test_cxx17_compat.cpp
+    )
+    set_target_properties(gtest_${PROJECT_NAME}_cxx17 PROPERTIES
+      CXX_STANDARD 17
+      CXX_STANDARD_REQUIRED ON
+      CXX_EXTENSIONS OFF)
+  endif()
 endif()
 
 autoware_ament_auto_package(
