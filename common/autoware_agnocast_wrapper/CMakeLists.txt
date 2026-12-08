@@ -42,7 +42,9 @@ if("$ENV{ENABLE_AGNOCAST}" STREQUAL "1")
     tf2_ros
     glog
   )
-  target_compile_definitions(${PROJECT_NAME} PUBLIC USE_AGNOCAST_ENABLED)
+  # BUILD_INTERFACE keeps the definition out of the exported target.
+  # A consumer gets it only from autoware_agnocast_wrapper_setup().
+  target_compile_definitions(${PROJECT_NAME} PUBLIC $<BUILD_INTERFACE:USE_AGNOCAST_ENABLED>)
 else()
   ament_target_dependencies(${PROJECT_NAME}
     rclcpp
