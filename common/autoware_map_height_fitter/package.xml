@@ -12,7 +12,7 @@
   <author email="isamu.takagi@tier4.jp">Takagi, Isamu</author>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
-  <buildtool_depend version_gte="1.5.0">autoware_cmake</buildtool_depend>
+  <buildtool_depend>autoware_cmake</buildtool_depend>
 
   <depend>autoware_agnocast_wrapper</depend>
   <depend>autoware_internal_localization_msgs</depend>

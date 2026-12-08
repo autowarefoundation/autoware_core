@@ -14,7 +14,7 @@
 
   <buildtool_depend>ament_cmake_auto</buildtool_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
-  <buildtool_depend version_gte="1.5.0">autoware_cmake</buildtool_depend>
+  <buildtool_depend>autoware_cmake</buildtool_depend>
 
   <depend condition="$ENABLE_AGNOCAST == 1" version_gte="2.4.0">agnocastlib</depend>
   <depend>autoware_utils_rclcpp</depend>

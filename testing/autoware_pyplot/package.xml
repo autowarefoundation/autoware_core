@@ -11,7 +11,7 @@
   <author email="mamoru.sobue@tier4.jp">Mamoru Sobue</author>
 
   <buildtool_depend>ament_cmake_auto</buildtool_depend>
-  <buildtool_depend version_gte="1.5.0">autoware_cmake</buildtool_depend>
+  <buildtool_depend>autoware_cmake</buildtool_depend>
   <buildtool_depend>python_cmake_module</buildtool_depend>
 
   <depend>pybind11_vendor</depend>
