@@ -13,14 +13,8 @@ list(REMOVE_ITEM osqp_vendor_TARGETS osqp)
 find_package(Eigen3 REQUIRED)
 find_package(proxsuite REQUIRED)
 
-# proxsuite links cereal::cereal, and libcereal-dev 1.3.1 on Ubuntu 22.04 exports "/include" as its include directory
-# TODO: remove this when proxsuite handles it or Humble support ends: https://github.com/Simple-Robotics/proxsuite/issues/503
-if(TARGET cereal::cereal)
-  get_target_property(_cereal_include_dirs cereal::cereal INTERFACE_INCLUDE_DIRECTORIES)
-  if(_cereal_include_dirs STREQUAL "/include")
-    set_target_properties(cereal::cereal PROPERTIES INTERFACE_INCLUDE_DIRECTORIES "/usr/include")
-  endif()
-endif()
+include(cmake/${PROJECT_NAME}-extras.cmake)
+list(APPEND ${PROJECT_NAME}_CONFIG_EXTRAS_POST cmake/${PROJECT_NAME}-extras.cmake)
 
 # after find_package(osqp_vendor) in ament_auto_find_build_dependencies
 find_package(osqp REQUIRED)
@@ -76,5 +70,6 @@ if(BUILD_TESTING)
   target_link_libraries(${TEST_OSQP_INTERFACE_EXE} ${PROJECT_NAME})
 endif()
 
-autoware_ament_auto_package(INSTALL_TO_SHARE
+ament_export_dependencies(Eigen3)
+autoware_ament_auto_package(EXPORT_LIBRARY_TARGETS INSTALL_TO_SHARE
 )

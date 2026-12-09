@@ -16,15 +16,15 @@ ament_auto_add_library(pointcloud_map_loader_node SHARED
 )
 target_link_libraries(pointcloud_map_loader_node ${PCL_LIBRARIES})
 
-if(NOT TARGET yaml-cpp::yaml-cpp)
-  add_library(yaml-cpp::yaml-cpp INTERFACE IMPORTED)
-  set_property(
-    TARGET yaml-cpp::yaml-cpp
-    PROPERTY INTERFACE_LINK_LIBRARIES yaml-cpp
-  )
+# yaml-cpp 0.7 (Ubuntu 22.04) defines only yaml-cpp, 0.8 defines yaml-cpp::yaml-cpp. The exported
+# library must name the target that exists, because its consumers get it from find_package(yaml-cpp).
+if(TARGET yaml-cpp::yaml-cpp)
+  set(_yaml_cpp_target yaml-cpp::yaml-cpp)
+else()
+  set(_yaml_cpp_target yaml-cpp)
 endif()
 
-target_link_libraries(pointcloud_map_loader_node yaml-cpp::yaml-cpp fmt::fmt)
+target_link_libraries(pointcloud_map_loader_node ${_yaml_cpp_target} fmt::fmt)
 
 target_include_directories(pointcloud_map_loader_node
   SYSTEM PUBLIC
@@ -107,6 +107,7 @@ install(PROGRAMS
 )
 
 autoware_ament_auto_package(
+  EXPORT_LIBRARY_TARGETS
   USE_SCOPED_HEADER_INSTALL_DIR
   INSTALL_TO_SHARE
   launch

@@ -16,4 +16,4 @@ if(BUILD_TESTING)
   ament_target_dependencies(test_${PROJECT_NAME} autoware_agnocast_wrapper)
 endif()
 
-autoware_ament_auto_package()
+autoware_ament_auto_package(EXPORT_LIBRARY_TARGETS)
