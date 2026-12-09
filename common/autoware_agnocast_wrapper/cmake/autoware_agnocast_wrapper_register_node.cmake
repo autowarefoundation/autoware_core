@@ -198,16 +198,16 @@ macro(autoware_agnocast_wrapper_register_node target)
       ${target}
       glog::glog)
 
-    ament_target_dependencies(${ARGS_EXECUTABLE}
-      rclcpp
-      rclcpp_components
-      class_loader
-      agnocastlib
-      autoware_agnocast_wrapper)
+    target_link_libraries(${ARGS_EXECUTABLE}
+      ${rclcpp_TARGETS}
+      ${rclcpp_components_TARGETS}
+      ${class_loader_TARGETS}
+      ${agnocastlib_TARGETS}
+      ${autoware_agnocast_wrapper_TARGETS})
 
     # Apply agnocast wrapper setup (adds USE_AGNOCAST_ENABLED if ENABLE_AGNOCAST=1)
     # Both the component library and the executable must have USE_AGNOCAST_ENABLED defined
-    # to ensure ABI consistency (ament_target_dependencies does not propagate PUBLIC definitions)
+    # to ensure ABI consistency (the exported target of the wrapper does not hold the definition)
     autoware_agnocast_wrapper_setup(${target})
     autoware_agnocast_wrapper_setup(${ARGS_EXECUTABLE})
 

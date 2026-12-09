@@ -19,6 +19,12 @@ include_directories(
 )
 
 if(BUILD_TESTING)
+  # autoware_component_interface_specs has headers only and exports file lists. Its library list
+  # repeats each library many times, and the linker needs minutes for the list as it is.
+  ament_libraries_deduplicate(component_interface_specs_libraries
+    ${autoware_component_interface_specs_LIBRARIES}
+  )
+
   ament_add_ros_isolated_gtest(test_component_interface_utils
     test/test_component_interface_utils.cpp
   )
@@ -27,11 +33,14 @@ if(BUILD_TESTING)
     PRIVATE include
   )
 
-  ament_target_dependencies(test_component_interface_utils
-    rclcpp
-    rclcpp_components
-    autoware_adapi_v1_msgs
-    autoware_component_interface_specs
+  target_include_directories(test_component_interface_utils PUBLIC
+    ${autoware_component_interface_specs_INCLUDE_DIRS}
+  )
+  target_link_libraries(test_component_interface_utils
+    ${rclcpp_TARGETS}
+    ${rclcpp_components_TARGETS}
+    ${autoware_adapi_v1_msgs_TARGETS}
+    ${component_interface_specs_libraries}
   )
 
   ament_add_ros_isolated_gtest(test_component_interface_registration
@@ -42,11 +51,14 @@ if(BUILD_TESTING)
     PRIVATE include
   )
 
-  ament_target_dependencies(test_component_interface_registration
-    rclcpp
-    rclcpp_components
-    autoware_adapi_v1_msgs
-    autoware_component_interface_specs
+  target_include_directories(test_component_interface_registration PUBLIC
+    ${autoware_component_interface_specs_INCLUDE_DIRS}
+  )
+  target_link_libraries(test_component_interface_registration
+    ${rclcpp_TARGETS}
+    ${rclcpp_components_TARGETS}
+    ${autoware_adapi_v1_msgs_TARGETS}
+    ${component_interface_specs_libraries}
   )
 
   # Pure mapping logic over InterfaceRecord -- no rclcpp::init(), no Node, no ROS
@@ -60,11 +72,14 @@ if(BUILD_TESTING)
     PRIVATE include
   )
 
-  ament_target_dependencies(test_manifest_json
-    rclcpp
-    rclcpp_components
-    autoware_adapi_v1_msgs
-    autoware_component_interface_specs
+  target_include_directories(test_manifest_json PUBLIC
+    ${autoware_component_interface_specs_INCLUDE_DIRS}
+  )
+  target_link_libraries(test_manifest_json
+    ${rclcpp_TARGETS}
+    ${rclcpp_components_TARGETS}
+    ${autoware_adapi_v1_msgs_TARGETS}
+    ${component_interface_specs_libraries}
   )
 
   target_link_libraries(test_manifest_json
@@ -84,11 +99,14 @@ if(BUILD_TESTING)
     PRIVATE include
   )
 
-  ament_target_dependencies(test_manifest_drift
-    rclcpp
-    rclcpp_components
-    autoware_adapi_v1_msgs
-    autoware_component_interface_specs
+  target_include_directories(test_manifest_drift PUBLIC
+    ${autoware_component_interface_specs_INCLUDE_DIRS}
+  )
+  target_link_libraries(test_manifest_drift
+    ${rclcpp_TARGETS}
+    ${rclcpp_components_TARGETS}
+    ${autoware_adapi_v1_msgs_TARGETS}
+    ${component_interface_specs_libraries}
   )
 
   target_link_libraries(test_manifest_drift

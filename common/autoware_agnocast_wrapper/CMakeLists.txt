@@ -31,31 +31,9 @@ target_include_directories(${PROJECT_NAME} PUBLIC
   $<INSTALL_INTERFACE:include>
 )
 if("$ENV{ENABLE_AGNOCAST}" STREQUAL "1")
-  ament_target_dependencies(${PROJECT_NAME}
-    rclcpp
-    agnocastlib
-    autoware_utils_rclcpp
-    message_filters
-    diagnostic_updater
-    geometry_msgs
-    tf2
-    tf2_ros
-    glog
-  )
   # BUILD_INTERFACE keeps the definition out of the exported target.
   # A consumer gets it only from autoware_agnocast_wrapper_setup().
   target_compile_definitions(${PROJECT_NAME} PUBLIC $<BUILD_INTERFACE:USE_AGNOCAST_ENABLED>)
-else()
-  ament_target_dependencies(${PROJECT_NAME}
-    rclcpp
-    autoware_utils_rclcpp
-    message_filters
-    diagnostic_updater
-    geometry_msgs
-    tf2
-    tf2_ros
-    glog
-  )
 endif()
 
 ament_export_include_directories(
@@ -126,7 +104,6 @@ if(BUILD_TESTING)
   ament_auto_add_gtest(test_${PROJECT_NAME} ${test_files})
   target_include_directories(test_${PROJECT_NAME} PRIVATE test)
   target_link_libraries(test_${PROJECT_NAME} ${PROJECT_NAME})
-  ament_target_dependencies(test_${PROJECT_NAME} std_msgs)
 endif()
 
 autoware_ament_auto_package(EXPORT_LIBRARY_TARGETS)
