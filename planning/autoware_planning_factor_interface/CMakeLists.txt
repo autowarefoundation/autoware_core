@@ -13,7 +13,6 @@ if(BUILD_TESTING)
   ament_auto_add_gtest(test_${PROJECT_NAME}
     test/test_planning_factor_interface.cpp
   )
-  ament_target_dependencies(test_${PROJECT_NAME} autoware_agnocast_wrapper)
 endif()
 
 autoware_ament_auto_package(EXPORT_LIBRARY_TARGETS)

@@ -9,8 +9,6 @@ ament_auto_add_library(${PROJECT_NAME} SHARED
 )
 
 if(BUILD_TESTING)
-  set(fmt_TARGETS fmt::fmt)
-
   find_package(
     Python3
     COMPONENTS Interpreter Development
@@ -18,8 +16,6 @@ if(BUILD_TESTING)
   list(APPEND ${PROJECT_NAME}_FOUND_TEST_DEPENDS
     Python3
   )
-  set(Python3_TARGETS Python3::Python)
-  set(yaml-cpp_TARGETS yaml-cpp::yaml-cpp)
 
   ament_add_ros_isolated_gtest(test_autoware_route_handler
     test/test_main.cpp
@@ -29,13 +25,12 @@ if(BUILD_TESTING)
     test/test_getCenterLinePath_vm_10_spec.cpp
     test/test_getCenterLinePath_vm_10_spec_invalid.cpp)
 
-  ament_target_dependencies(test_autoware_route_handler
-    autoware_lanelet2_utils
-    autoware_test_utils
-    autoware_pyplot
-    fmt
-    yaml-cpp
-    Python3
+  target_link_libraries(test_autoware_route_handler
+    ${autoware_lanelet2_utils_TARGETS}
+    ${autoware_test_utils_TARGETS}
+    ${autoware_pyplot_TARGETS}
+    fmt::fmt
+    Python3::Python
   )
 
   target_compile_definitions(test_${PROJECT_NAME}
