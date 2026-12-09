@@ -33,6 +33,19 @@
 #include <variant>
 #include <vector>
 
+namespace autoware::agnocast_wrapper::detail
+{
+// message_filters on ROS 2 Lyrical and later takes rclcpp::QoS, and removed subscriber.h.
+inline auto to_message_filters_qos(const rmw_qos_profile_t & qos)
+{
+#if __has_include(<message_filters/subscriber.h>)
+  return qos;
+#else
+  return rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos);
+#endif
+}
+}  // namespace autoware::agnocast_wrapper::detail
+
 #ifdef USE_AGNOCAST_ENABLED
 
 #include <agnocast/message_filters/subscriber.hpp>
@@ -56,7 +69,7 @@ template <class M>
 class Subscriber
 {
 public:
-  using RclcppSubscriber = ::message_filters::Subscriber<M, rclcpp::Node>;
+  using RclcppSubscriber = ::message_filters::Subscriber<M>;
   using AgnocastSubscriber = agnocast::message_filters::Subscriber<M, agnocast::Node>;
 
   Subscriber()
@@ -83,7 +96,7 @@ public:
         if constexpr (std::is_same_v<std::decay_t<decltype(sub)>, AgnocastSubscriber>) {
           sub.subscribe(node->get_agnocast_node().get(), topic, qos);
         } else {
-          sub.subscribe(node->get_rclcpp_node().get(), topic, qos);
+          sub.subscribe(node->get_rclcpp_node().get(), topic, detail::to_message_filters_qos(qos));
         }
       },
       sub_);
@@ -471,7 +484,7 @@ public:
   Subscriber(
     autoware::agnocast_wrapper::Node * node, const std::string & topic,
     const rmw_qos_profile_t qos = rmw_qos_profile_default)
-  : Base(node->get_rclcpp_node().get(), topic, to_base_qos(qos))
+  : Base(node->get_rclcpp_node().get(), topic, detail::to_message_filters_qos(qos))
   {
   }
 
@@ -479,18 +492,7 @@ public:
     autoware::agnocast_wrapper::Node * node, const std::string & topic,
     const rmw_qos_profile_t qos = rmw_qos_profile_default)
   {
-    Base::subscribe(node->get_rclcpp_node().get(), topic, to_base_qos(qos));
-  }
-
-private:
-  // message_filters on ROS 2 Lyrical and later takes rclcpp::QoS, and removed subscriber.h.
-  static auto to_base_qos(const rmw_qos_profile_t & qos)
-  {
-#if __has_include(<message_filters/subscriber.h>)
-    return qos;
-#else
-    return rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos);
-#endif
+    Base::subscribe(node->get_rclcpp_node().get(), topic, detail::to_message_filters_qos(qos));
   }
 };
 
