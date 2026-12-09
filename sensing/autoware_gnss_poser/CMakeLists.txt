@@ -4,9 +4,6 @@ project(autoware_gnss_poser)
 find_package(autoware_cmake REQUIRED)
 autoware_package()
 
-## Find non-ROS library
-find_package(GeographicLib REQUIRED)
-
 # Logic layer: rclcpp-free helpers of the pose computation.
 ament_auto_add_library(${PROJECT_NAME} SHARED
   src/gnss_poser.cpp
