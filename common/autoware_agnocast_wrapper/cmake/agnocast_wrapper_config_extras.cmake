@@ -14,7 +14,9 @@
 
 function(autoware_agnocast_wrapper_setup target)
   if(DEFINED ENV{ENABLE_AGNOCAST} AND "$ENV{ENABLE_AGNOCAST}" STREQUAL "1")
-    target_compile_definitions(${target} PUBLIC USE_AGNOCAST_ENABLED)
+    # BUILD_INTERFACE keeps the definition out of the exported target of a library.
+    # Each target that includes a wrapper header calls this function.
+    target_compile_definitions(${target} PUBLIC $<BUILD_INTERFACE:USE_AGNOCAST_ENABLED>)
   endif()
 endfunction()
 

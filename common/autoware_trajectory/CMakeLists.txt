@@ -130,6 +130,6 @@ examples/example_pchip_vs_cubic_spline.cpp
 
 endif()
 
-autoware_ament_auto_package(INSTALL_TO_SHARE
+autoware_ament_auto_package(EXPORT_LIBRARY_TARGETS INSTALL_TO_SHARE
   test_data
 )
