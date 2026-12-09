@@ -35,14 +35,19 @@
 
 namespace autoware::agnocast_wrapper::detail
 {
-// message_filters on ROS 2 Lyrical and later takes rclcpp::QoS, and removed subscriber.h.
-inline auto to_message_filters_qos(const rmw_qos_profile_t & qos)
+// message_filters::Subscriber::subscribe() takes only rmw_qos_profile_t on Humble and Jazzy, and
+// only rclcpp::QoS on Lyrical.
+template <typename SubscriberT>
+void subscribe_with_qos(
+  SubscriberT & subscriber, rclcpp::Node * node, const std::string & topic,
+  const rmw_qos_profile_t & qos)
 {
-#if __has_include(<message_filters/subscriber.h>)
-  return qos;
-#else
-  return rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos);
-#endif
+  auto accepts_rmw_qos = [](auto & s) -> decltype(s.subscribe(node, topic, qos)) {};
+  if constexpr (std::is_invocable_v<decltype(accepts_rmw_qos), SubscriberT &>) {
+    subscriber.subscribe(node, topic, qos);
+  } else {
+    subscriber.subscribe(node, topic, rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos));
+  }
 }
 }  // namespace autoware::agnocast_wrapper::detail
 
@@ -96,7 +101,7 @@ public:
         if constexpr (std::is_same_v<std::decay_t<decltype(sub)>, AgnocastSubscriber>) {
           sub.subscribe(node->get_agnocast_node().get(), topic, qos);
         } else {
-          sub.subscribe(node->get_rclcpp_node().get(), topic, detail::to_message_filters_qos(qos));
+          detail::subscribe_with_qos(sub, node->get_rclcpp_node().get(), topic, qos);
         }
       },
       sub_);
@@ -484,15 +489,16 @@ public:
   Subscriber(
     autoware::agnocast_wrapper::Node * node, const std::string & topic,
     const rmw_qos_profile_t qos = rmw_qos_profile_default)
-  : Base(node->get_rclcpp_node().get(), topic, detail::to_message_filters_qos(qos))
   {
+    subscribe(node, topic, qos);
   }
 
   void subscribe(
     autoware::agnocast_wrapper::Node * node, const std::string & topic,
     const rmw_qos_profile_t qos = rmw_qos_profile_default)
   {
-    Base::subscribe(node->get_rclcpp_node().get(), topic, detail::to_message_filters_qos(qos));
+    detail::subscribe_with_qos(
+      static_cast<Base &>(*this), node->get_rclcpp_node().get(), topic, qos);
   }
 };
 
