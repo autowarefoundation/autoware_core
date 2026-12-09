@@ -8657,11 +8657,11 @@ and the subscription callback.</p>
 <h4 id="cmake-setup">CMake setup<a class="headerlink" href="#cmake-setup" title="Permanent link">#</a></h4>
 <p>To use the Node wrapper in your package, add the following to your <code>CMakeLists.txt</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="nb">find_package</span><span class="p">(</span><span class="s">autoware_agnocast_wrapper</span><span class="w"> </span><span class="s">REQUIRED</span><span class="p">)</span>
-<span class="nb">ament_target_dependencies</span><span class="p">(</span><span class="s">my_node_component</span><span class="w"> </span><span class="s">autoware_agnocast_wrapper</span><span class="p">)</span>
+<span class="nb">target_link_libraries</span><span class="p">(</span><span class="s">my_node_component</span><span class="w"> </span><span class="o">${</span><span class="nv">autoware_agnocast_wrapper_TARGETS</span><span class="o">}</span><span class="p">)</span>
 <span class="nb">autoware_agnocast_wrapper_setup</span><span class="p">(</span><span class="s">my_node_component</span><span class="p">)</span>
 </code></pre></div>
 <p><code>autoware_agnocast_wrapper_setup()</code> is required: it defines <code>USE_AGNOCAST_ENABLED</code> on the target, which
-<code>ament_target_dependencies()</code> does not propagate. Apply it to every target that includes a wrapper header;
+the exported target of the wrapper does not propagate. Apply it to every target that includes a wrapper header;
 <code>autoware_agnocast_wrapper_register_node()</code> does it for the targets it handles.</p>
 <h4 id="registering-a-node-with-autoware_agnocast_wrapper_register_node">Registering a Node with <code>autoware_agnocast_wrapper_register_node</code><a class="headerlink" href="#registering-a-node-with-autoware_agnocast_wrapper_register_node" title="Permanent link">#</a></h4>
 <p>Instead of calling <code>rclcpp_components_register_node</code> directly, use the <code>autoware_agnocast_wrapper_register_node</code> macro to register your component node. This macro:</p>
@@ -8674,7 +8674,7 @@ and the subscription callback.</p>
 <div class="highlight"><pre><span></span><code><span class="nb">find_package</span><span class="p">(</span><span class="s">autoware_agnocast_wrapper</span><span class="w"> </span><span class="s">REQUIRED</span><span class="p">)</span>
 
 <span class="nb">ament_auto_add_library</span><span class="p">(</span><span class="s">my_node_component</span><span class="w"> </span><span class="s">SHARED</span><span class="w"> </span><span class="s">src/my_node.cpp</span><span class="p">)</span>
-<span class="nb">ament_target_dependencies</span><span class="p">(</span><span class="s">my_node_component</span><span class="w"> </span><span class="s">autoware_agnocast_wrapper</span><span class="p">)</span>
+<span class="nb">target_link_libraries</span><span class="p">(</span><span class="s">my_node_component</span><span class="w"> </span><span class="o">${</span><span class="nv">autoware_agnocast_wrapper_TARGETS</span><span class="o">}</span><span class="p">)</span>
 
 <span class="nb">autoware_agnocast_wrapper_register_node</span><span class="p">(</span><span class="s">my_node_component</span>
 <span class="w">  </span><span class="s">PLUGIN</span><span class="w"> </span><span class="s2">"my_package::MyNode"</span>
@@ -8907,7 +8907,7 @@ its own macros, since there is no <code>MessageT</code> to pass as the first mac
 </code></pre></div>
 <p>To use the macros provided by this package in your own package, include the following lines in your <code>CMakeLists.txt</code>:</p>
 <div class="highlight"><pre><span></span><code><span class="nb">find_package</span><span class="p">(</span><span class="s">autoware_agnocast_wrapper</span><span class="w"> </span><span class="s">REQUIRED</span><span class="p">)</span>
-<span class="nb">ament_target_dependencies</span><span class="p">(</span><span class="s">target</span><span class="w"> </span><span class="s">autoware_agnocast_wrapper</span><span class="p">)</span>
+<span class="nb">target_link_libraries</span><span class="p">(</span><span class="s">target</span><span class="w"> </span><span class="o">${</span><span class="nv">autoware_agnocast_wrapper_TARGETS</span><span class="o">}</span><span class="p">)</span>
 <span class="nb">target_include_directories</span><span class="p">(</span><span class="s">target</span><span class="w"> </span><span class="s">PRIVATE</span><span class="w"> </span><span class="o">${</span><span class="nv">autoware_agnocast_wrapper_INCLUDE_DIRS</span><span class="o">}</span><span class="p">)</span>
 <span class="nb">autoware_agnocast_wrapper_setup</span><span class="p">(</span><span class="s">target</span><span class="p">)</span>
 </code></pre></div>

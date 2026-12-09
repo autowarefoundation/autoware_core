@@ -9864,7 +9864,7 @@ publisher/subscription macros above.</p>
 </code></pre></div>
 <p><strong>CMakeLists.txt:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="nb">find_package</span><span class="p">(</span><span class="s">autoware_agnocast_wrapper</span><span class="w"> </span><span class="s">REQUIRED</span><span class="p">)</span>
-<span class="nb">ament_target_dependencies</span><span class="p">(</span><span class="s">target</span><span class="w"> </span><span class="s">autoware_agnocast_wrapper</span><span class="p">)</span>
+<span class="nb">target_link_libraries</span><span class="p">(</span><span class="s">target</span><span class="w"> </span><span class="o">${</span><span class="nv">autoware_agnocast_wrapper_TARGETS</span><span class="o">}</span><span class="p">)</span>
 <span class="nb">autoware_agnocast_wrapper_setup</span><span class="p">(</span><span class="s">target</span><span class="p">)</span>
 </code></pre></div>
 <p> </p>
@@ -9973,7 +9973,7 @@ is the same name in both modes.</p>
 its component class and to the <code>ENABLE_AGNOCAST</code> it was built with, which <code>&lt;autoware_node&gt;</code> reads.</p>
 <p>Note that the macro applies <code>autoware_agnocast_wrapper_setup()</code> to <strong>both</strong> the component library and the
 generated executable. Both need <code>USE_AGNOCAST_ENABLED</code> defined for ABI consistency, and
-<code>ament_target_dependencies()</code> does not propagate the wrapper's <code>PUBLIC</code> compile definitions.</p>
+the exported target of the wrapper does not propagate this compile definition.</p>
 <p> </p>
 <p><strong>Usage example:</strong></p>
 <div class="highlight"><pre><span></span><code><span class="nb">autoware_agnocast_wrapper_register_node</span><span class="p">(</span><span class="s">my_node_component</span>
