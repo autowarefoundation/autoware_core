@@ -42,7 +42,8 @@ void subscribe_with_qos(
   SubscriberT & subscriber, rclcpp::Node * node, const std::string & topic,
   const rmw_qos_profile_t & qos)
 {
-  auto accepts_rmw_qos = [](auto & s) -> decltype(s.subscribe(node, topic, qos)) {};
+  // Cppcheck 2.13 cannot parse a bare decltype as the return type, and it wants const for auto &.
+  auto accepts_rmw_qos = [](auto && s) -> std::void_t<decltype(s.subscribe(node, topic, qos))> {};
   if constexpr (std::is_invocable_v<decltype(accepts_rmw_qos), SubscriberT &>) {
     subscriber.subscribe(node, topic, qos);
   } else {
