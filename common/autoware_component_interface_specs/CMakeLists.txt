@@ -4,6 +4,16 @@ project(autoware_component_interface_specs)
 find_package(autoware_cmake REQUIRED)
 autoware_package()
 
+# ament_auto_add_library() has no INTERFACE option on Humble.
+add_library(${PROJECT_NAME} INTERFACE)
+target_include_directories(${PROJECT_NAME} INTERFACE
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+foreach(_dep ${${PROJECT_NAME}_FOUND_BUILD_DEPENDS})
+  target_link_libraries(${PROJECT_NAME} INTERFACE ${${_dep}_TARGETS})
+endforeach()
+list(APPEND ${PROJECT_NAME}_LIBRARIES ${PROJECT_NAME})
+
 if(BUILD_TESTING)
   # The manifest generator and the concepts test compile real C++20: the
   # `concept X = requires { ... }` syntax in concepts.hpp and tuple iteration. GCC ships
@@ -92,4 +102,5 @@ endif()
 
 autoware_ament_auto_package(
   USE_SCOPED_HEADER_INSTALL_DIR
+  EXPORT_LIBRARY_TARGETS
 )
