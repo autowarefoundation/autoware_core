@@ -26,7 +26,6 @@ function(add_testcase filepath)
   string(REGEX REPLACE ".cpp" "" test_name ${filename})
   ament_add_gmock(${test_name} ${filepath})
   target_link_libraries("${test_name}" ${PROJECT_NAME})
-  ament_target_dependencies(${test_name} ${${PROJECT_NAME}_FOUND_BUILD_DEPENDS})
 endfunction()
 
 if(BUILD_TESTING)
@@ -62,6 +61,7 @@ if(BUILD_TESTING)
 endif()
 
 autoware_ament_auto_package(
+  EXPORT_LIBRARY_TARGETS
   USE_SCOPED_HEADER_INSTALL_DIR
   INSTALL_TO_SHARE
   launch

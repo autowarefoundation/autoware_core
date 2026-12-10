@@ -33,6 +33,25 @@
 #include <variant>
 #include <vector>
 
+namespace autoware::agnocast_wrapper::detail
+{
+// message_filters::Subscriber::subscribe() takes only rmw_qos_profile_t on Humble and Jazzy, and
+// only rclcpp::QoS on Lyrical.
+template <typename SubscriberT>
+void subscribe_with_qos(
+  SubscriberT & subscriber, rclcpp::Node * node, const std::string & topic,
+  const rmw_qos_profile_t & qos)
+{
+  // Cppcheck 2.13 cannot parse a bare decltype as the return type, and it wants const for auto &.
+  auto accepts_rmw_qos = [](auto && s) -> std::void_t<decltype(s.subscribe(node, topic, qos))> {};
+  if constexpr (std::is_invocable_v<decltype(accepts_rmw_qos), SubscriberT &>) {
+    subscriber.subscribe(node, topic, qos);
+  } else {
+    subscriber.subscribe(node, topic, rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos));
+  }
+}
+}  // namespace autoware::agnocast_wrapper::detail
+
 #ifdef USE_AGNOCAST_ENABLED
 
 #include <agnocast/message_filters/subscriber.hpp>
@@ -56,7 +75,7 @@ template <class M>
 class Subscriber
 {
 public:
-  using RclcppSubscriber = ::message_filters::Subscriber<M, rclcpp::Node>;
+  using RclcppSubscriber = ::message_filters::Subscriber<M>;
   using AgnocastSubscriber = agnocast::message_filters::Subscriber<M, agnocast::Node>;
 
   Subscriber()
@@ -83,7 +102,7 @@ public:
         if constexpr (std::is_same_v<std::decay_t<decltype(sub)>, AgnocastSubscriber>) {
           sub.subscribe(node->get_agnocast_node().get(), topic, qos);
         } else {
-          sub.subscribe(node->get_rclcpp_node().get(), topic, qos);
+          detail::subscribe_with_qos(sub, node->get_rclcpp_node().get(), topic, qos);
         }
       },
       sub_);
@@ -471,26 +490,16 @@ public:
   Subscriber(
     autoware::agnocast_wrapper::Node * node, const std::string & topic,
     const rmw_qos_profile_t qos = rmw_qos_profile_default)
-  : Base(node->get_rclcpp_node().get(), topic, to_base_qos(qos))
   {
+    subscribe(node, topic, qos);
   }
 
   void subscribe(
     autoware::agnocast_wrapper::Node * node, const std::string & topic,
     const rmw_qos_profile_t qos = rmw_qos_profile_default)
   {
-    Base::subscribe(node->get_rclcpp_node().get(), topic, to_base_qos(qos));
-  }
-
-private:
-  // message_filters on ROS 2 Lyrical and later takes rclcpp::QoS, and removed subscriber.h.
-  static auto to_base_qos(const rmw_qos_profile_t & qos)
-  {
-#if __has_include(<message_filters/subscriber.h>)
-    return qos;
-#else
-    return rclcpp::QoS(rclcpp::QoSInitialization::from_rmw(qos), qos);
-#endif
+    detail::subscribe_with_qos(
+      static_cast<Base &>(*this), node->get_rclcpp_node().get(), topic, qos);
   }
 };
 

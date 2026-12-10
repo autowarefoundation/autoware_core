@@ -12,14 +12,30 @@
       pose_additional_delay: 0.0
       pose_measure_uncertainty_time: 0.01
       pose_smoothing_steps: 5
-      max_pose_queue_size: 5 # if multiple measurements arrive within one ekf_dt, this limits must be adjusted.
+      # Each pose is used in pose_smoothing_steps consecutive EKF ticks, so the queue holds
+      # every pose received during the last pose_smoothing_steps ticks. Rule of thumb:
+      #   max_pose_queue_size >= ceil(pose_smoothing_steps * pose_rate / predict_frequency) + margin
+      # where pose_rate is the total rate on the pose input. margin must be at least 1 to absorb
+      # arrival jitter; to also tolerate one skipped EKF tick, use ceil(pose_rate / predict_frequency) + 1.
+      # e.g. 10 Hz pose, 50 Hz EKF, 5 steps, margin 1 -> 1 + 1 = 2. The default 5 covers pose_rate up to 40 Hz with margin 1.
+      # If too small, poses are dropped before being reused and are under-weighted, because
+      # their covariance is still multiplied by pose_smoothing_steps.
+      max_pose_queue_size: 5
       pose_gate_dist: 49.5 # corresponds to significance level = 10^-10
 
     twist_measurement:
       # for twist measurement
       twist_additional_delay: 0.0
       twist_smoothing_steps: 2
-      max_twist_queue_size: 2 # if multiple measurements arrive within one ekf_dt, this limits must be adjusted.
+      # Each twist is used in twist_smoothing_steps consecutive EKF ticks, so the queue holds
+      # every twist received during the last twist_smoothing_steps ticks. Rule of thumb:
+      #   max_twist_queue_size >= ceil(twist_smoothing_steps * twist_rate / predict_frequency) + margin
+      # where twist_rate is the total rate on the twist input. margin must be at least 1 to absorb
+      # arrival jitter; to also tolerate one skipped EKF tick, use ceil(twist_rate / predict_frequency) + 1.
+      # e.g. 100 Hz twist, 50 Hz EKF, 2 steps, margin 1 -> 4 + 1 = 5, the default.
+      # If too small, twists are dropped before being reused and are under-weighted, because
+      # their covariance is still multiplied by twist_smoothing_steps.
+      max_twist_queue_size: 5
       twist_gate_dist: 46.1 # corresponds to significance level = 10^-10
 
     process_noise:

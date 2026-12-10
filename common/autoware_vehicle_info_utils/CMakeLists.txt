@@ -33,6 +33,7 @@ install(PROGRAMS
 )
 
 autoware_ament_auto_package(
+  EXPORT_LIBRARY_TARGETS
   USE_SCOPED_HEADER_INSTALL_DIR
   INSTALL_TO_SHARE
     config

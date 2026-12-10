@@ -76,7 +76,7 @@ if(BUILD_TESTING)
     ament_auto_add_executable(${example_name}
       ${example_file}
     )
-    ament_target_dependencies(${example_name} ament_index_cpp)
+    target_link_libraries(${example_name} ${ament_index_cpp_TARGETS})
     target_link_libraries(${example_name}
       autoware_lanelet2_utils
       range-v3::range-v3
@@ -87,7 +87,7 @@ if(BUILD_TESTING)
   endforeach()
 endif()
 
-autoware_ament_auto_package(INSTALL_TO_SHARE
+autoware_ament_auto_package(EXPORT_LIBRARY_TARGETS INSTALL_TO_SHARE
   sample_map
   test_data
 )

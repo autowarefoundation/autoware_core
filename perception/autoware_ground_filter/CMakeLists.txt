@@ -42,9 +42,9 @@ if(BUILD_TESTING)
   target_link_libraries(test_ground_filter
     ${PROJECT_NAME}
   )
-  ament_target_dependencies(test_ground_filter
-    autoware_test_utils
-    ament_index_cpp
+  target_link_libraries(test_ground_filter
+    ${autoware_test_utils_TARGETS}
+    ${ament_index_cpp_TARGETS}
   )
 
   ament_add_ros_isolated_gtest(test_sanity_check
@@ -54,9 +54,9 @@ if(BUILD_TESTING)
   target_link_libraries(test_sanity_check
     ${PROJECT_NAME}
   )
-  ament_target_dependencies(test_sanity_check
-    autoware_test_utils
-    ament_index_cpp
+  target_link_libraries(test_sanity_check
+    ${autoware_test_utils_TARGETS}
+    ${ament_index_cpp_TARGETS}
   )
 
   ament_add_ros_isolated_gtest(test_ground_filter_integration
@@ -66,9 +66,9 @@ if(BUILD_TESTING)
   target_link_libraries(test_ground_filter_integration
     ${PROJECT_NAME}
   )
-  ament_target_dependencies(test_ground_filter_integration
-    autoware_test_utils
-    ament_index_cpp
+  target_link_libraries(test_ground_filter_integration
+    ${autoware_test_utils_TARGETS}
+    ${ament_index_cpp_TARGETS}
   )
 endif()
 

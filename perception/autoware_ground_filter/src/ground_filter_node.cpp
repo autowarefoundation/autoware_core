@@ -23,6 +23,7 @@
 
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -42,14 +43,19 @@ bool get_param(const std::vector<rclcpp::Parameter> & p, const std::string & nam
   return false;
 }
 
-// message_filters on ROS 2 Lyrical and later takes rclcpp::QoS, and removed subscriber.h.
-auto to_message_filters_qos(const rclcpp::QoS & qos)
+// message_filters::Subscriber::subscribe() takes only rmw_qos_profile_t on Humble and Jazzy, and
+// only rclcpp::QoS on Lyrical.
+template <typename SubscriberT>
+void subscribe_with_qos(
+  SubscriberT & subscriber, rclcpp::Node * node, const std::string & topic, const rclcpp::QoS & qos)
 {
-#if __has_include(<message_filters/subscriber.h>)
-  return qos.get_rmw_qos_profile();
-#else
-  return qos;
-#endif
+  // Cppcheck 2.13 cannot parse a bare decltype as the return type, and it wants const for auto &.
+  auto accepts_qos = [](auto && s) -> std::void_t<decltype(s.subscribe(node, topic, qos))> {};
+  if constexpr (std::is_invocable_v<decltype(accepts_qos), SubscriberT &>) {
+    subscriber.subscribe(node, topic, qos);
+  } else {
+    subscriber.subscribe(node, topic, qos.get_rmw_qos_profile());
+  }
 }
 }  // namespace
 
@@ -198,10 +204,10 @@ void GroundFilterComponent::subscribe()
 {
   if (use_indices_) {
     // Subscribe to the input using a filter
-    sub_input_filter_.subscribe(
-      this, "input", to_message_filters_qos(rclcpp::SensorDataQoS().keep_last(max_queue_size_)));
-    sub_indices_filter_.subscribe(
-      this, "indices", to_message_filters_qos(rclcpp::SensorDataQoS().keep_last(max_queue_size_)));
+    subscribe_with_qos(
+      sub_input_filter_, this, "input", rclcpp::SensorDataQoS().keep_last(max_queue_size_));
+    subscribe_with_qos(
+      sub_indices_filter_, this, "indices", rclcpp::SensorDataQoS().keep_last(max_queue_size_));
 
     if (approximate_sync_) {
       sync_input_indices_a_ = std::make_shared<
