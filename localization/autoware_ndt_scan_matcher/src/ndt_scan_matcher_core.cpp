@@ -19,7 +19,7 @@
 #include <autoware/localization_util/util_func.hpp>
 #include <autoware/ndt_scan_matcher/ndt_backend_loader.hpp>
 #include <autoware/ndt_scan_matcher/ndt_omp/estimate_covariance.hpp>
-#include <autoware/ndt_scan_matcher/ndt_scan_matcher_node.hpp>
+#include <autoware/ndt_scan_matcher/ndt_scan_matcher_core.hpp>
 #include <autoware/ndt_scan_matcher/particle.hpp>
 #include <autoware_utils_geometry/geometry.hpp>
 #include <autoware_utils_pcl/transforms.hpp>
@@ -73,7 +73,7 @@ autoware_internal_debug_msgs::msg::Int32Stamped make_int32_stamped(
   return autoware_internal_debug_msgs::build<T>().stamp(stamp).data(data);
 }
 
-NdtScanMatcherNode::NdtScanMatcherNode(const rclcpp::NodeOptions & options)
+NDTScanMatcher::NDTScanMatcher(const rclcpp::NodeOptions & options)
 : autoware::agnocast_wrapper::Node("ndt_scan_matcher", options),
   tf2_broadcaster_(*this),
   tf2_buffer_(this->get_clock()),
@@ -101,15 +101,15 @@ NdtScanMatcherNode::NdtScanMatcherNode(const rclcpp::NodeOptions & options)
   constexpr auto period_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
     std::chrono::duration<double>(map_update_dt));
   map_update_timer_ = autoware::agnocast_wrapper::create_timer(
-    this, this->get_clock(), period_ns, std::bind(&NdtScanMatcherNode::callback_timer, this),
+    this, this->get_clock(), period_ns, std::bind(&NDTScanMatcher::callback_timer, this),
     timer_callback_group_);
   initial_pose_sub_ = this->create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(
     "ekf_pose_with_covariance", 10,
-    std::bind(&NdtScanMatcherNode::callback_initial_pose, this, std::placeholders::_1),
+    std::bind(&NDTScanMatcher::callback_initial_pose, this, std::placeholders::_1),
     initial_pose_sub_opt);
   sensor_points_sub_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
     "points_raw", rclcpp::SensorDataQoS().keep_last(1),
-    std::bind(&NdtScanMatcherNode::callback_sensor_points, this, std::placeholders::_1),
+    std::bind(&NDTScanMatcher::callback_sensor_points, this, std::placeholders::_1),
     sensor_sub_opt);
 
   // Only if regularization is enabled, subscribe to the regularization base pose
@@ -122,7 +122,7 @@ NdtScanMatcherNode::NdtScanMatcherNode(const rclcpp::NodeOptions & options)
     regularization_pose_sub_ =
       this->create_subscription<geometry_msgs::msg::PoseWithCovarianceStamped>(
         "regularization_pose_with_covariance", 10,
-        std::bind(&NdtScanMatcherNode::callback_regularization_pose, this, std::placeholders::_1),
+        std::bind(&NDTScanMatcher::callback_regularization_pose, this, std::placeholders::_1),
         initial_pose_sub_opt);
     const double value_as_unlimited = 1000.0;
     regularization_pose_buffer_ =
@@ -185,13 +185,12 @@ NdtScanMatcherNode::NdtScanMatcherNode(const rclcpp::NodeOptions & options)
     this->create_service<autoware_internal_localization_msgs::srv::PoseWithCovarianceStamped>(
       "ndt_align_srv",
       std::bind(
-        &NdtScanMatcherNode::service_ndt_align, this, std::placeholders::_1, std::placeholders::_2),
+        &NDTScanMatcher::service_ndt_align, this, std::placeholders::_1, std::placeholders::_2),
       service_qos, sensor_callback_group);
   service_trigger_node_ = this->create_service<std_srvs::srv::SetBool>(
     "trigger_node_srv",
     std::bind(
-      &NdtScanMatcherNode::service_trigger_node, this, std::placeholders::_1,
-      std::placeholders::_2),
+      &NDTScanMatcher::service_trigger_node, this, std::placeholders::_1, std::placeholders::_2),
     service_qos, sensor_callback_group);
 
   initial_pose_buffer_ = std::make_unique<SmartPoseBuffer>(
@@ -226,7 +225,7 @@ NdtScanMatcherNode::NdtScanMatcherNode(const rclcpp::NodeOptions & options)
     autoware_utils_logging::BasicLoggerLevelConfigure<autoware::agnocast_wrapper::Node>>(this);
 }
 
-NdtBackend::SharedPtr NdtScanMatcherNode::create_ndt_backend(const std::string & backend_name)
+NdtBackend::SharedPtr NDTScanMatcher::create_ndt_backend(const std::string & backend_name)
 {
   NdtBackend::SharedPtr backend = load_ndt_backend(backend_name);
   try {
@@ -240,7 +239,7 @@ NdtBackend::SharedPtr NdtScanMatcherNode::create_ndt_backend(const std::string &
 }
 
 MapUpdateModule::GetDifferentialPointCloudMap::Response::ConstSharedPtr
-NdtScanMatcherNode::get_differential_point_cloud_map(
+NDTScanMatcher::get_differential_point_cloud_map(
   const MapUpdateModule::GetDifferentialPointCloudMap::Request::SharedPtr & request)
 {
   if (
@@ -266,7 +265,7 @@ NdtScanMatcherNode::get_differential_point_cloud_map(
   return result.get();
 }
 
-void NdtScanMatcherNode::apply_diagnostics_update(
+void NDTScanMatcher::apply_diagnostics_update(
   DiagnosticsInterface & diagnostics, const MapUpdateModule::DiagnosticsReport & report)
 {
   for (const auto & key_value : report.key_values) {
@@ -277,7 +276,7 @@ void NdtScanMatcherNode::apply_diagnostics_update(
   diagnostics.update_level_and_message(static_cast<int8_t>(report.level), report.message);
 }
 
-void NdtScanMatcherNode::publish_loaded_map_if_present(
+void NDTScanMatcher::publish_loaded_map_if_present(
   MapUpdateModule::UpdateResult & result, const rclcpp::Time & stamp) const
 {
   if (!result.loaded_pcd_map.has_value()) {
@@ -287,7 +286,7 @@ void NdtScanMatcherNode::publish_loaded_map_if_present(
   loaded_pcd_pub_->publish(*result.loaded_pcd_map);
 }
 
-void NdtScanMatcherNode::callback_timer()
+void NDTScanMatcher::callback_timer()
 {
   const rclcpp::Time ros_time_now = this->now();
 
@@ -325,7 +324,7 @@ void NdtScanMatcherNode::callback_timer()
   diagnostics_map_update_->publish(ros_time_now);
 }
 
-void NdtScanMatcherNode::callback_initial_pose(
+void NDTScanMatcher::callback_initial_pose(
   const AUTOWARE_MESSAGE_CONST_SHARED_PTR(geometry_msgs::msg::PoseWithCovarianceStamped) &
   initial_pose_msg_ptr)
 {
@@ -336,7 +335,7 @@ void NdtScanMatcherNode::callback_initial_pose(
   diagnostics_initial_pose_->publish(initial_pose_msg_ptr->header.stamp);
 }
 
-void NdtScanMatcherNode::callback_initial_pose_main(
+void NDTScanMatcher::callback_initial_pose_main(
   const AUTOWARE_MESSAGE_CONST_SHARED_PTR(geometry_msgs::msg::PoseWithCovarianceStamped) &
   initial_pose_msg_ptr)
 {
@@ -374,7 +373,7 @@ void NdtScanMatcherNode::callback_initial_pose_main(
   latest_ekf_position_.with([&](auto & pos) { pos = initial_pose_msg_ptr->pose.pose.position; });
 }
 
-void NdtScanMatcherNode::callback_regularization_pose(
+void NDTScanMatcher::callback_regularization_pose(
   const AUTOWARE_MESSAGE_CONST_SHARED_PTR(geometry_msgs::msg::PoseWithCovarianceStamped) &
   pose_conv_msg_ptr)
 {
@@ -389,7 +388,7 @@ void NdtScanMatcherNode::callback_regularization_pose(
   diagnostics_regularization_pose_->publish(pose_conv_msg_ptr->header.stamp);
 }
 
-void NdtScanMatcherNode::callback_sensor_points(
+void NDTScanMatcher::callback_sensor_points(
   const AUTOWARE_MESSAGE_CONST_SHARED_PTR(sensor_msgs::msg::PointCloud2) &
   sensor_points_msg_in_sensor_frame)
 {
@@ -415,7 +414,7 @@ void NdtScanMatcherNode::callback_sensor_points(
   diagnostics_scan_points_->publish(sensor_points_msg_in_sensor_frame->header.stamp);
 }
 
-bool NdtScanMatcherNode::callback_sensor_points_main(
+bool NDTScanMatcher::callback_sensor_points_main(
   const AUTOWARE_MESSAGE_CONST_SHARED_PTR(sensor_msgs::msg::PointCloud2) &
   sensor_points_msg_in_sensor_frame)
 {
@@ -751,7 +750,7 @@ bool NdtScanMatcherNode::callback_sensor_points_main(
   });
 }
 
-void NdtScanMatcherNode::transform_sensor_measurement(
+void NDTScanMatcher::transform_sensor_measurement(
   const std::string & source_frame, const std::string & target_frame,
   const pcl::shared_ptr<pcl::PointCloud<PointSource>> & sensor_points_input_ptr,
   pcl::shared_ptr<pcl::PointCloud<PointSource>> & sensor_points_output_ptr)
@@ -776,7 +775,7 @@ void NdtScanMatcherNode::transform_sensor_measurement(
     *sensor_points_input_ptr, *sensor_points_output_ptr, base_to_sensor_matrix);
 }
 
-void NdtScanMatcherNode::publish_tf(
+void NDTScanMatcher::publish_tf(
   const rclcpp::Time & sensor_ros_time, const geometry_msgs::msg::Pose & result_pose_msg)
 {
   geometry_msgs::msg::PoseStamped result_pose_stamped_msg;
@@ -787,7 +786,7 @@ void NdtScanMatcherNode::publish_tf(
     autoware_utils_geometry::pose2transform(result_pose_stamped_msg, param_.frame.ndt_base_frame));
 }
 
-void NdtScanMatcherNode::publish_pose(
+void NDTScanMatcher::publish_pose(
   const rclcpp::Time & sensor_ros_time, const geometry_msgs::msg::Pose & result_pose_msg,
   const std::array<double, 36> & ndt_covariance, const bool is_converged)
 {
@@ -808,7 +807,7 @@ void NdtScanMatcherNode::publish_pose(
   }
 }
 
-void NdtScanMatcherNode::publish_point_cloud(
+void NDTScanMatcher::publish_point_cloud(
   const rclcpp::Time & sensor_ros_time, const std::string & frame_id,
   const pcl::shared_ptr<pcl::PointCloud<PointSource>> & sensor_points_in_map_ptr)
 {
@@ -819,7 +818,7 @@ void NdtScanMatcherNode::publish_point_cloud(
   sensor_aligned_pose_pub_->publish(std::move(sensor_points_msg_in_map));
 }
 
-void NdtScanMatcherNode::publish_marker(
+void NDTScanMatcher::publish_marker(
   const rclcpp::Time & sensor_ros_time, const std::vector<geometry_msgs::msg::Pose> & pose_array,
   NdtBackend & ndt_ref)
 {
@@ -851,7 +850,7 @@ void NdtScanMatcherNode::publish_marker(
   ndt_marker_pub_->publish(std::move(marker_array));
 }
 
-void NdtScanMatcherNode::publish_initial_to_result(
+void NDTScanMatcher::publish_initial_to_result(
   const rclcpp::Time & sensor_ros_time, const geometry_msgs::msg::Pose & result_pose_msg,
   const geometry_msgs::msg::PoseWithCovarianceStamped & initial_pose_cov_msg,
   const geometry_msgs::msg::PoseWithCovarianceStamped & initial_pose_old_msg,
@@ -881,13 +880,13 @@ void NdtScanMatcherNode::publish_initial_to_result(
     make_float32_stamped(sensor_ros_time, initial_to_result_distance_new));
 }
 
-int NdtScanMatcherNode::count_oscillation(
+int NDTScanMatcher::count_oscillation(
   const std::vector<geometry_msgs::msg::Pose> & result_pose_msg_array)
 {
   return autoware::ndt_scan_matcher::count_oscillation(result_pose_msg_array);
 }
 
-Eigen::Matrix2d NdtScanMatcherNode::estimate_covariance(
+Eigen::Matrix2d NDTScanMatcher::estimate_covariance(
   const NdtResult & ndt_result, const Eigen::Matrix4f & initial_pose_matrix,
   const rclcpp::Time & sensor_ros_time, NdtBackend & ndt_ref)
 {
@@ -944,7 +943,7 @@ Eigen::Matrix2d NdtScanMatcherNode::estimate_covariance(
   }
 }
 
-pcl::PointCloud<pcl::PointXYZRGB>::Ptr NdtScanMatcherNode::visualize_point_score(
+pcl::PointCloud<pcl::PointXYZRGB>::Ptr NDTScanMatcher::visualize_point_score(
   const pcl::shared_ptr<pcl::PointCloud<PointSource>> & sensor_points_in_map_ptr,
   const float & lower_nvs, const float & upper_nvs, NdtBackend & ndt_ref)
 {
@@ -970,7 +969,7 @@ pcl::PointCloud<pcl::PointXYZRGB>::Ptr NdtScanMatcherNode::visualize_point_score
   return nvs_points_in_map_ptr_rgb;
 }
 
-void NdtScanMatcherNode::add_regularization_pose(
+void NDTScanMatcher::add_regularization_pose(
   const rclcpp::Time & sensor_ros_time, NdtBackend & ndt_ref)
 {
   ndt_ref.unset_regularization_pose();
@@ -986,7 +985,7 @@ void NdtScanMatcherNode::add_regularization_pose(
   ndt_ref.set_regularization_pose(pose);
 }
 
-void NdtScanMatcherNode::service_trigger_node(
+void NDTScanMatcher::service_trigger_node(
   const std_srvs::srv::SetBool::Request::SharedPtr req,
   std_srvs::srv::SetBool::Response::SharedPtr res)
 {
@@ -1006,7 +1005,7 @@ void NdtScanMatcherNode::service_trigger_node(
   diagnostics_trigger_node_->publish(ros_time_now);
 }
 
-void NdtScanMatcherNode::service_ndt_align(
+void NDTScanMatcher::service_ndt_align(
   const autoware_internal_localization_msgs::srv::PoseWithCovarianceStamped::Request::SharedPtr req,
   autoware_internal_localization_msgs::srv::PoseWithCovarianceStamped::Response::SharedPtr res)
 {
@@ -1031,7 +1030,7 @@ void NdtScanMatcherNode::service_ndt_align(
   diagnostics_ndt_align_->publish(ros_time_now);
 }
 
-void NdtScanMatcherNode::service_ndt_align_main(
+void NDTScanMatcher::service_ndt_align_main(
   const autoware_internal_localization_msgs::srv::PoseWithCovarianceStamped::Request::SharedPtr req,
   autoware_internal_localization_msgs::srv::PoseWithCovarianceStamped::Response::SharedPtr res)
 {
@@ -1112,7 +1111,7 @@ void NdtScanMatcherNode::service_ndt_align_main(
   });
 }
 
-std::tuple<geometry_msgs::msg::PoseWithCovarianceStamped, double> NdtScanMatcherNode::align_pose(
+std::tuple<geometry_msgs::msg::PoseWithCovarianceStamped, double> NDTScanMatcher::align_pose(
   const geometry_msgs::msg::PoseWithCovarianceStamped & initial_pose_with_cov, NdtBackend & ndt_ref)
 {
   autoware::localization_util::output_pose_with_cov_to_log(
@@ -1218,4 +1217,4 @@ std::tuple<geometry_msgs::msg::PoseWithCovarianceStamped, double> NdtScanMatcher
 }  // namespace autoware::ndt_scan_matcher
 
 #include <rclcpp_components/register_node_macro.hpp>
-RCLCPP_COMPONENTS_REGISTER_NODE(autoware::ndt_scan_matcher::NdtScanMatcherNode)
+RCLCPP_COMPONENTS_REGISTER_NODE(autoware::ndt_scan_matcher::NDTScanMatcher)
