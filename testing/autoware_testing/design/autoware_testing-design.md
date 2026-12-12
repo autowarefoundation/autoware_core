@@ -7,6 +7,7 @@ This is the design document for the `autoware_testing` package.
 The package aims to provide a unified way to add standard testing functionality to the package, currently supporting:
 
 - Smoke testing (`add_smoke_test`): launch a node with default configuration and ensure that it starts up and does not crash.
+- Planning scenario testing (`add_planning_scenario_test`, `autoware_testing.planning`): step planner components tick by tick from Python and drive a simulated ego with them in closed-loop scenarios. See [planning_scenario_testing-design.md](planning_scenario_testing-design.md).
 
 ## Design
 

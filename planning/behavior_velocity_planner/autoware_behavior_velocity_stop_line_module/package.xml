@@ -39,6 +39,14 @@
   <test_depend>ament_index_cpp</test_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>autoware_lint_common</test_depend>
+  <test_depend>autoware_map_loader</test_depend>
+  <test_depend>autoware_path_generator</test_depend>
+  <test_depend>autoware_planning_topic_converter</test_depend>
+  <test_depend>autoware_test_utils</test_depend>
+  <test_depend>autoware_testing</test_depend>
+  <test_depend>autoware_velocity_smoother</test_depend>
+  <test_depend>pipx</test_depend>
+  <!-- the closed-loop planning scenario test (test/planning_scenario) -->
 
   <export>
     <build_type>ament_cmake</build_type>
