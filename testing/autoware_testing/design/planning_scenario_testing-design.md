@@ -302,12 +302,12 @@ JerkFiltered smoother): 10.6 s of simulated time in 22.6 s of wall time (211 tic
 - A slice's inputs without a ground truth or default (occupancy grid, external velocity
   limits, TF) are reported and left unfed; a planner that waits for one of them will not
   plan.
-- roadgen (0.47) converts an OpenDRIVE stop sign (signal 206) into a `traffic_sign`
-  regulatory element with only its `refers` sign and no `ref_line`, attached to the
-  junction's lanelet. Autoware's stop_line module stops at `ref_line`s, so it does not stop
-  on such a map; with the sign's line added as `ref_line`, the stop-sign scenario passes on
-  the roadgen map as on the original one (stop line 17.7 m vs 17.6 m ahead at the start).
-  The fix belongs in roadgen.
+- roadgen up to 0.47 converts an OpenDRIVE stop sign with no stop line object (CARLA writes
+  them as a type 206 signal at the start of the connecting road) into a `traffic_sign`
+  element without a `ref_line`, which Autoware's stop_line module does not stop for.
+  hdmap_generator `1855cf9` draws the line across the junction mouth; with it, the
+  stop-sign scenario passes on an OpenDRIVE-only map as on the original Lanelet2 map (stop
+  line 17.7 m vs 17.6 m ahead at the start). It needs a roadgen release.
 - A scenario placed by lanelet ids runs on one Lanelet2 map only: roadgen's ids are not
   the published map's.
 - A provider topic created only once the provider runs is declared (`provided_topics`:
