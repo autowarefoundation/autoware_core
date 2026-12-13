@@ -1,0 +1,224 @@
+# Planning scenario testing
+
+`autoware_testing.planning` runs Autoware planners, as the stock composable nodes they are,
+inside a scenario test's Python process, and steps them one tick at a time against a
+simulated world. A closed-loop scenario test then drives the ego with the planners' own
+trajectory and judges the run with the scenario framework's evaluators.
+
+## Purpose / Use cases
+
+- Closed-loop scenario tests for a planner (or a chain of planners) in the planner's own
+  package, registered with one CMake call and run by `colcon test`.
+- Open-loop tick-by-tick tests from pytest: build the inputs, `tick()`, check the outputs.
+- Deterministic runs: no background thread spins a planner, time is simulated, and a tick
+  returns only after every planner has handled the inputs of that tick.
+
+## Design
+
+```text
+ scenario process (the pipx scenario environment, ROS Python + --system-site-packages)
+ ┌──────────────────────────────────────────────────────────────────────────────────────┐
+ │ autoware_carla_scenario runner (Hydra config, mini-carla / CARLA, evaluators)        │
+ │   └─ carla_driver ego, transport=direct                                              │
+ │        └─ driver.policy = <pkg>/test/planning_scenario/<pipeline>.py:driver          │
+ │             PlanningScenarioDriver (autoware_testing.planning.carla_scenario)        │
+ │               ground truth ─► PlanningInput ─► PlannerAdapter.tick() ─► PlanningOutput│
+ │                                                  │                     │             │
+ │               timed poses (rig frame) ◄──────────┼─────── trajectory ◄─┘             │
+ │                                                  ▼                                   │
+ │   _planning_native (pybind11)                                                        │
+ │     rclcpp default Context ─ ComponentManager (factories only, no services)          │
+ │     SingleThreadedExecutor per planner group ─ spin_all() only when tick() asks      │
+ │     IoNode: GenericPublisher / GenericSubscription (CDR bytes from rclpy.serialization)│
+ └──────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+Everything is stock ROS 2: `rclcpp_components::ComponentManager` builds the nodes from their
+`rclcpp_components` registrations (`get_component_resources` + `create_component_factory`,
+the same calls its `LoadNode` service makes) and `rclcpp::executors::SingleThreadedExecutor`
+runs them. There is no custom container, executor, scheduler, service or message.
+
+### One tick
+
+`PlannerAdapter.tick(inputs)`:
+
+1. publishes `/clock` (`rosgraph_msgs/Clock`) with `inputs.stamp`; every planner runs with
+   `use_sim_time:=true`, and the components are built with `use_clock_thread(false)`, so
+   their timers see the new time on the next spin;
+2. publishes every non-`None` input, then waits until every reliable subscriber acknowledged
+   it (`wait_for_all_acked`): when `spin_all` runs, the inputs are in the planners' queues;
+3. `spin_all` on each executor in `execution_order` (a planner group per executor, so a
+   downstream planner sees what its upstream published in the same tick);
+4. spins the I/O executor and returns the latest message of every output, with which of
+   them were updated in this tick (`PlanningOutput.updated()`, `age()`).
+
+Nothing runs between ticks: `test_no_tick_no_work` checks that a planner whose timer is due
+publishes nothing until the next `tick()`.
+
+### Messages between Python and C++
+
+Inputs and outputs cross the boundary as CDR bytes: `rclpy.serialization.serialize_message`
+on the Python side and `rclcpp::GenericPublisher` / `GenericSubscription` on the C++ side. A
+new message type needs no binding.
+
+### Ground truth
+
+`autoware_testing.planning.ground_truth` turns simulator state into what Autoware's
+upstream stack would publish:
+
+| Input                | Type                                              | From                                                         |
+| -------------------- | ------------------------------------------------- | ------------------------------------------------------------ |
+| `/clock`             | `rosgraph_msgs/Clock`                             | the tick's sim time                                          |
+| `odometry`           | `nav_msgs/Odometry` (`map`→`base_link`)           | the ego pose (rear axle), velocity in `base_link`            |
+| `acceleration`       | `geometry_msgs/AccelWithCovarianceStamped`        | the ego's acceleration                                       |
+| `predicted_objects`  | `autoware_perception_msgs/PredictedObjects`       | every other actor; constant-velocity path, uuid5 of actor id |
+| `vector_map`         | `autoware_map_msgs/LaneletMapBin`                 | Autoware's own `map_loader` component, from the scenario map |
+| `map_projector_info` | `autoware_map_msgs/MapProjectorInfo`              | `LOCAL` (map = Lanelet2 `local_x`/`local_y`)                 |
+| `route`              | `autoware_planning_msgs/LaneletRoute`             | the scenario's route, map-matched onto the Lanelet2 map      |
+| `traffic_signals`    | `autoware_perception_msgs/TrafficLightGroupArray` | empty (not yet mapped, see limits)                           |
+
+The map frame is the Lanelet2 map's local frame. The scenario framework's own local frame is
+the OpenDRIVE frame; `map = local + (MapManager.mgrs_offset, MapManager.z_offset)`.
+
+### Following the plan
+
+The planned `Trajectory` (from the point nearest the ego on, since a planner's trajectory
+starts `backward_path_length` behind it) becomes poses at the times its speeds reach them,
+resampled at 0.1 s; at the first stop point it ends and holds the pose. The scenario
+framework's trajectory follower tracks it (`driver.control.longitudinal_controller:
+time_indexed`).
+
+## PoC findings
+
+Each one has a test in `test/test_planning_native.py` or was found by the closed-loop run.
+
+| #   | Finding                                                                                                                                                                                                        | Consequence                                                                                       |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| 1   | `ComponentManager`'s public `get_component_resources` + `create_component_factory` build components without its services.                                                                                      | The stock manager, no services, no container process.                                             |
+| 2   | `tf2_ros::TransformListener` (behavior_velocity_planner) uses the global default context.                                                                                                                      | The binding initialises the default context; one adapter per process at a time.                   |
+| 3   | A timer on sim time with `use_clock_thread(false)` fires on the next spin after `/clock` passes it; the first tick fires every overdue timer.                                                                  | A 10 Hz planner at a 20 Hz tick runs every other tick.                                            |
+| 4   | An RMW (generic) publisher reaches a polled `take()` subscriber even when the planner has intra-process comms on.                                                                                              | Test inputs work for every planner.                                                               |
+| 5   | Planner → planner over intra-process comms into a polled reader (`InterProcessPollingSubscriber`) delivers nothing.                                                                                            | Such planners load with `use_intra_process_comms=False` (`test_planner_to_polled_planner`).       |
+| 6   | pipx's shims start Python with `-E` (ignoring `PYTHONPATH`), and ROS's setup scripts put the ROS site-packages ahead of a venv's.                                                                              | The runner starts `<venv>/bin/python -m ...` with the venv's site-packages first on `PYTHONPATH`. |
+| 7   | simple-lanelet2 (the scenario framework's Lanelet2 wheel) and ROS's `liblanelet2_core.so` load side by side in one process.                                                                                    | The planners and the scenario's Lanelet2 queries share the process.                               |
+| 8   | The driver contract carries timed poses only; the framework's default `pid` follower re-derives speeds and stalls on a 0.25 m/s engage profile. `time_indexed` follows the poses' timing.                      | `+planning_test=default` selects `time_indexed`; see "Proposed framework extension".              |
+| 9   | On mini-carla, the MKZ in first gear does not pull away at the default `throttle_deadband` of 0.3.                                                                                                             | `+planning_test=default` uses 0.4.                                                                |
+| 10  | A plugin built from a newer source tree than the binaries it loads into (stop_line 1.10.0 into a 1.9.0 behavior_velocity_planner) breaks loading of a later component in the same process (velocity_smoother). | Build a planner chain from one source tree (as AWF CI does).                                      |
+
+## Per-planner I/O
+
+| Planner (component)                                                | Inputs                                                                                                                                                                                     | Outputs                             | Trigger                     |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- | --------------------------- |
+| `autoware::map_loader::Lanelet2MapLoaderNode`                      | `/map/map_projector_info` (transient local)                                                                                                                                                | `/map/vector_map` (transient local) | callback                    |
+| `autoware::path_generator::PathGenerator`                          | polled: `~/input/route`, `~/input/vector_map`, `~/input/odometry`                                                                                                                          | `~/output/path` (`PathWithLaneId`)  | 10 Hz timer (`planning_hz`) |
+| `autoware::behavior_velocity_planner::BehaviorVelocityPlannerNode` | callback: `~/input/path_with_lane_id`; polled: accel, dynamic objects, no-ground pointcloud, odometry, traffic signals, occupancy grid, vector map, external velocity limit; TF (listener) | `~/output/path` (`Path`)            | callback on the path        |
+| `autoware::planning_topic_converter::PathToTrajectory`             | `input_topic`                                                                                                                                                                              | `output_topic` (`Trajectory`)       | callback                    |
+| `autoware::velocity_smoother::VelocitySmootherNode`                | callback: `~/input/trajectory`; `/localization/kinematic_state`, acceleration, external velocity limit, operation mode state                                                               | `/planning/trajectory`              | callback on the trajectory  |
+
+## Inputs / Outputs / API
+
+### Tick by tick (pytest)
+
+```python
+from autoware_testing.planning import ComponentConfig, PlannerAdapter, PlannerConfig
+
+config = PlannerConfig(
+    components=[ComponentConfig(package="autoware_path_generator",
+                                plugin="autoware::path_generator::PathGenerator",
+                                name="path_generator", executor="path_generator",
+                                parameter_files=[...], remappings={...},
+                                use_intra_process_comms=False)],
+    execution_order=["path_generator"],
+    inputs={"odometry": TopicSpec("/localization/kinematic_state", INPUT_TYPES["odometry"]), ...},
+    outputs={"path_with_lane_id": TopicSpec(...)},
+)
+with PlannerAdapter(config) as planner:
+    out = planner.tick(planner.make_input(0.05, odometry=..., route=..., vector_map=...))
+    assert out.updated("path_with_lane_id")
+```
+
+`pytest_plugins = ["autoware_testing.planning.fixtures"]` adds the `planner_adapter` and
+`planning_scenario` fixtures.
+
+### Closed loop (CMake)
+
+`package.xml`:
+
+```xml
+<test_depend>autoware_testing</test_depend>
+<test_depend>pipx</test_depend>
+```
+
+`CMakeLists.txt`, in `if(BUILD_TESTING)`:
+
+```cmake
+add_planning_scenario_test(planning_scenario_stop_sign
+  POLICY stop_line_pipeline:driver      # test/planning_scenario/stop_line_pipeline.py
+  SCENARIO planning/stop_sign           # from autoware-eval-scenarios
+  MAP eval_nishishinjuku
+  TIMEOUT 300
+)
+```
+
+The pipeline module builds a `PlanningScenarioDriver` from a `PlannerConfig` factory, which
+is given the scenario's Lanelet2 map path (see
+`autoware_behavior_velocity_stop_line_module/test/planning_scenario/stop_line_pipeline.py`).
+The test writes a JUnit result (`<name>.xunit.xml`) and, in
+`build/<pkg>/planning_scenario/<name>/`, the scenario's result JSON, a per-tick planner
+record (`planning.jsonl`: what updated, spin time per planner, the plan's speeds) and a
+`summary.json`.
+
+It is skipped when the scenario environment is not installed;
+`AUTOWARE_PLANNING_SCENARIO_REQUIRED=1` makes that a failure (for CI).
+
+### The scenario environment
+
+```bash
+# pipx comes from rosdep (`<test_depend>pipx</test_depend>`)
+pipx install --python "$(command -v python3)" --system-site-packages \
+  autoware-carla-scenario==<pinned> --pip-args "-c constraints.txt"
+pipx inject autoware-carla-scenario autoware-eval-scenarios==<pinned>
+```
+
+`--system-site-packages` on the ROS Python keeps `rclpy`, the message packages and
+`autoware_testing` importable. `AUTOWARE_PLANNING_SCENARIO_PYTHON` points at another
+environment's Python.
+
+## Timing (stop-sign scenario, mini-carla, 20 Hz ticks)
+
+| Planner group             | First tick | Mean after | Max after |
+| ------------------------- | ---------- | ---------- | --------- |
+| map_loader                | 0.63 s     | 0.2 ms     | 1.9 ms    |
+| path_generator            | 0.36 s     | 3.8 ms     | 15 ms     |
+| behavior_velocity_planner | 0.63 s     | 0.6 ms     | 2.2 ms    |
+| velocity_smoother         | 4 ms       | 1.5 ms     | 9 ms      |
+
+13 s of simulated time in 27 s of wall time (261 ticks), the scenario framework's own
+start-up included.
+
+## Assumptions / Known limits
+
+- One `PlannerAdapter` per process at a time (the default rclcpp context, finding 2).
+- Traffic lights are sent empty: mapping CARLA's traffic lights onto Lanelet2 traffic-light
+  regulatory elements is not done yet.
+- No TF is published; a planner that looks up `map`→`base_link` through TF needs it added.
+- Vehicle info is `autoware_test_utils`'s test vehicle, not the scenario's vehicle.
+- The route's segments carry the preferred lanelet only (no lane-change neighbours).
+
+## Proposed framework extension
+
+A planner already decides its speeds. Passing the trajectory's `longitudinal_velocity_mps`
+through the in-process driver path into `TrajectoryFollower.step(plan_velocities_mps=...)`
+(already there for the ROS 2 path and the MPC chain) would let the framework's default `pid`
+follower track it, instead of re-deriving the speeds from timed poses (finding 8).
+
+## Splitting into pull requests
+
+1. `autoware_core`: `autoware_testing` — the native binding, `PlannerAdapter`, interfaces,
+   `test_planning_native.py` (no scenario dependency).
+2. `autoware_core`: `autoware_testing` — ground truth, `PlanningScenarioDriver`, the runner,
+   fixtures, `add_planning_scenario_test()`.
+3. `autoware-eval-scenarios` on PyPI (scenario package, maps, `+planning_test=default`).
+4. `autoware_core`: the stop_line closed-loop test, then one per planner.
+5. `autoware_universe`: planner tests through the same CMake function.
+6. `autoware_carla_scenario`: plan speeds through the driver path (extension above).
