@@ -48,6 +48,10 @@ if(BUILD_TESTING)
     TIMEOUT 60
     APPEND_ENV PYTHONPATH=${CMAKE_INSTALL_PREFIX}/${PYTHON_INSTALL_DIR}
   )
+  ament_add_pytest_test(test_planning_scenario_test test/test_planning_scenario_test.py
+    TIMEOUT 60
+    APPEND_ENV PYTHONPATH=${CMAKE_INSTALL_PREFIX}/${PYTHON_INSTALL_DIR}
+  )
 endif()
 
 autoware_ament_auto_package(
