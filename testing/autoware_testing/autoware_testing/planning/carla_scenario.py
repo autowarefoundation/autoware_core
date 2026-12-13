@@ -367,6 +367,8 @@ class PlanningScenarioDriver(BaseDriver):
         assert s is not None
         llmap, graph = s.lanelet_map, s.routing_graph
         sequence: list[int] = []
+        # The route point the goal sits on: the last one the matched lanelets hold.
+        end = len(route_map) - 1
         for i in range(len(route_map)):
             j = min(i + 1, len(route_map) - 1)
             k = max(j - 1, 0)
@@ -390,13 +392,30 @@ class PlanningScenarioDriver(BaseDriver):
                 score = (not connects, dist, dyaw)
                 if best is None or score < best[0]:
                     best = (score, ll.id)
-            if best is not None and (not sequence or sequence[-1] != best[1]):
+            if best is None or (sequence and sequence[-1] == best[1]):
+                continue
+            if best[1] in sequence[:-1]:
+                # A long window comes round a loop onto lanelets it has taken (a ring
+                # road): a Lanelet2 route takes each lanelet once, so it ends there.
+                end = max(i - 1, 1)
+                break
+            if (
+                len(sequence) >= 2
+                and best[0][0]
+                and any(n.id == best[1] for n in graph.following(llmap.laneletLayer[sequence[-2]]))
+            ):
+                # Lanelets of one junction start where its approach ends, and alike: the
+                # first point of a junction can match a sibling of the lanelet the route
+                # takes (a left turn for the straight ahead).  Once the route parts from
+                # it, take the lanelet it does follow in its place, rather than after it.
+                sequence[-1] = best[1]
+            else:
                 sequence.append(best[1])
         if not sequence:
             _LOG.error("the route matched no lanelet of the map")
             return None
-        last = route_map[-1]
-        prev = route_map[-2]
+        last = route_map[end]
+        prev = route_map[end - 1]
         goal = gt.make_pose(
             last[0], last[1], last[2], _quat(math.atan2(last[1] - prev[1], last[0] - prev[0]))
         )

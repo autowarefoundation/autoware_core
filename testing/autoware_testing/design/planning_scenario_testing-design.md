@@ -178,7 +178,7 @@ with PlannerAdapter(config) as planner:
 add_planning_scenario_test(planning_scenario_stop_sign
   POLICY stop_line_pipeline:driver      # test/planning_scenario/stop_line_pipeline.py
   SCENARIO planning/stop_sign           # from autoware-eval-scenarios
-  MAP eval_nishishinjuku
+  MAP town10hd_opt
   TIMEOUT 300
 )
 ```

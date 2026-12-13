@@ -24,7 +24,7 @@
 # add_planning_scenario_test(<name>
 #   POLICY <module:factory>
 #   SCENARIO <scenario config, e.g. planning/stop_sign>
-#   [MAP <map config, e.g. eval_nishishinjuku>]
+#   [MAP <map config, e.g. town10hd_opt>]
 #   [PYTHONPATH <dir> ...]         where POLICY's module is (default: test/planning_scenario)
 #   [ARGS <hydra override> ...]    further overrides
 #   [ENV <KEY=VALUE> ...]          environment of the scenario run

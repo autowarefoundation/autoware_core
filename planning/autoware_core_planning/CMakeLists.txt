@@ -11,13 +11,13 @@ if(BUILD_TESTING)
   add_planning_scenario_test(planning_scenario_lane_driving_stop_sign
     POLICY core_planning_slices:lane_driving
     SCENARIO planning/stop_sign
-    MAP eval_nishishinjuku
+    MAP town10hd_opt
     TIMEOUT 300
   )
   add_planning_scenario_test(planning_scenario_behavior_stop_sign
     POLICY core_planning_slices:behavior
     SCENARIO planning/stop_sign
-    MAP eval_nishishinjuku
+    MAP town10hd_opt
     TIMEOUT 300
   )
 endif()

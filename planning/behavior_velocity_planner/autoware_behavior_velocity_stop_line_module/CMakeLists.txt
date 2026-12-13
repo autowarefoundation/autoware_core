@@ -31,7 +31,7 @@ if(BUILD_TESTING)
   add_planning_scenario_test(planning_scenario_stop_sign
     POLICY stop_line_pipeline:driver
     SCENARIO planning/stop_sign
-    MAP eval_nishishinjuku
+    MAP town10hd_opt
     TIMEOUT 300
   )
 endif()
