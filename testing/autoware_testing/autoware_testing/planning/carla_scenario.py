@@ -78,6 +78,14 @@ class ScenarioDriverConfig:
     #: Where each tick's evaluation record goes (JSON lines); None: $PLANNING_SCENARIO_LOG or none.
     log_path: Optional[str] = None
     lanelet_search_radius_m: float = 2.0
+    #: Where the planners' Lanelet2 map comes from. ``"scenario"``: the file the scenario's
+    #: MapManager loaded (:func:`scenario_lanelet2_map`), in its MGRS frame (``map_offset``).
+    #: ``"map_set"``: the map set the runtime writes under ``driver.map_dir`` at scenario
+    #: start (``ctx.map``) -- the world's OpenDRIVE converted by roadgen, or
+    #: ``driver.lanelet2_path`` copied -- whose frame is ``local`` (offset 0). The only source
+    #: for a scenario with an OpenDRIVE map and no Lanelet2 one. The planners then start on
+    #: the first tick, when the map set is known.
+    map_source: str = "scenario"
 
 
 def scenario_lanelet2_map() -> str:
@@ -118,9 +126,12 @@ def scenario_lanelet2_map() -> str:
 
 @dataclass
 class _Session:
-    planner: PlannerAdapter
-    planner_config: PlannerConfig
+    planner: Optional[PlannerAdapter]
+    planner_config: Optional[PlannerConfig]
     offset: tuple[float, float, float]
+    #: The Lanelet2 map routes are matched on, and its routing graph.
+    lanelet_map: Any = None
+    routing_graph: Any = None
     first: bool = True
     route_sent: bool = False
     log: Any = None
@@ -134,6 +145,10 @@ class PlanningScenarioDriver(BaseDriver):
     name = "autoware_planning"
 
     def __init__(self, config: ScenarioDriverConfig) -> None:
+        if config.map_source not in ("scenario", "map_set"):
+            raise ValueError(
+                f"map_source must be 'scenario' or 'map_set', not {config.map_source!r}"
+            )
         self.config = config
         self._session: Optional[_Session] = None
         self._fallback: Optional[BaseDriver] = None
@@ -145,27 +160,70 @@ class PlanningScenarioDriver(BaseDriver):
     # -- session ---------------------------------------------------------------------------
 
     def on_session_start(self, session: SessionState) -> None:
-        planner_config = self.config.planner
-        if not isinstance(planner_config, PlannerConfig):
-            planner_config = planner_config(scenario_lanelet2_map())
-        planner = PlannerAdapter(planner_config)
-        planner.start()
         log_path = self.config.log_path or os.environ.get("PLANNING_SCENARIO_LOG")
         log = None
         if log_path:
             Path(log_path).parent.mkdir(parents=True, exist_ok=True)
             log = open(log_path, "a", encoding="utf-8")
+        if self.config.map_source == "map_set":
+            # The map set is named by the first step's renderer data: start there.
+            self._session = _Session(
+                planner=None, planner_config=None, offset=(0.0, 0.0, 0.0), log=log
+            )
+            return
+        from autoware_carla_scenario.coordinate.map_manager import MapManager
+
+        manager = MapManager.get_instance()
         self._session = _Session(
-            planner=planner, planner_config=planner_config, offset=self._map_offset(), log=log
+            planner=None,
+            planner_config=None,
+            offset=self._map_offset(),
+            log=log,
+            lanelet_map=manager.lanelet_map,
+            routing_graph=manager.routing_graph,
         )
+        self._start_planners(scenario_lanelet2_map())
         _LOG.info(
             "planners started for session %s (map offset %s)", session.uuid, self._session.offset
         )
 
+    def _start_planners(self, lanelet2_map_path: str) -> None:
+        s = self._session
+        assert s is not None
+        planner_config = self.config.planner
+        if not isinstance(planner_config, PlannerConfig):
+            planner_config = planner_config(lanelet2_map_path)
+        planner = PlannerAdapter(planner_config)
+        planner.start()
+        s.planner, s.planner_config = planner, planner_config
+
+    def _start_on_map_set(self, ctx: DriveContext) -> None:
+        if ctx.map is None:
+            raise RuntimeError(
+                "map_source='map_set' needs the runtime's map set: run with driver.map_dir set "
+                "(and driver.send_renderer_data); the policy got no ctx.map"
+            )
+        from autoware_carla_scenario.coordinate.map_manager import build_routing_graph
+        from autoware_carla_scenario.coordinate.projection import load_lanelet2
+        import lanelet2
+        import lanelet2.traffic_rules
+
+        path = str(ctx.map.path)
+        s = self._session
+        assert s is not None
+        # The set's Lanelet2 map is in the local (OpenDRIVE) frame through its local_x/local_y.
+        s.lanelet_map, _, _ = load_lanelet2(Path(path), lanelet2.io.Origin(0.0, 0.0), "local_xy")
+        s.routing_graph = build_routing_graph(
+            s.lanelet_map, lanelet2.traffic_rules.Participants.Vehicle
+        )
+        self._start_planners(path)
+        _LOG.info("planners started on map set %s (%s)", ctx.map.map_id, path)
+
     def on_session_close(self, session: SessionState) -> None:
         if self._session is None:
             return
-        self._session.planner.close()
+        if self._session.planner is not None:
+            self._session.planner.close()
         if self._session.log is not None:
             self._session.log.close()
         _LOG.info("planners closed after %d ticks", self._session.ticks)
@@ -188,6 +246,9 @@ class PlanningScenarioDriver(BaseDriver):
         s = self._session
         assert s is not None, "drive() outside a session"
         seconds = ctx.time_now_us * 1e-6
+        if s.planner is None:
+            self._start_on_map_set(ctx)
+        assert s.planner is not None
         inputs = self.build_input(ctx, s)
         output = s.planner.tick(inputs)
         s.first = False
@@ -283,6 +344,7 @@ class PlanningScenarioDriver(BaseDriver):
         if self.config.extra_inputs is not None:
             inputs.extra.update(self.config.extra_inputs(seconds, s.first))
         # Only what the planners were configured to read is published.
+        assert s.planner_config is not None
         configured = set(s.planner_config.inputs) | set(s.planner_config.extra_inputs)
         for name in ("odometry", "acceleration", "predicted_objects", "route"):
             if name not in configured:
@@ -299,13 +361,11 @@ class PlanningScenarioDriver(BaseDriver):
 
     def _route(self, stamp, ego_map, route_map: np.ndarray):
         """Match the route window onto the scenario's Lanelet2 map, as lanelets."""
-        from autoware_carla_scenario.coordinate.map_manager import MapManager
         import lanelet2
 
-        manager = MapManager.get_instance()
-        llmap, graph = manager.lanelet_map, manager.routing_graph
-        # The framework's map may sit in another frame than Autoware's (MGRS vs local tags):
-        # both are the same translation of one map, measured here once.
+        s = self._session
+        assert s is not None
+        llmap, graph = s.lanelet_map, s.routing_graph
         sequence: list[int] = []
         for i in range(len(route_map)):
             j = min(i + 1, len(route_map) - 1)

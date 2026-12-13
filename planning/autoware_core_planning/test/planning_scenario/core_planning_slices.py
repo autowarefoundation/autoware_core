@@ -75,3 +75,26 @@ def behavior() -> PlanningScenarioDriver:
             },
         )
     )
+
+
+def behavior_on_map_set() -> PlanningScenarioDriver:
+    """Build :func:`behavior` on the runtime's map set: the world's OpenDRIVE, by roadgen.
+
+    The scenario needs no Lanelet2 map of its own; run it with ``driver.map_dir``.
+    """
+    return slice_driver(
+        _slice(
+            include=[
+                "path_generator",
+                "behavior_velocity_planner",
+                "path_to_trajectory_converter",
+                "velocity_smoother",
+            ],
+            rewire={
+                "velocity_smoother": {
+                    "~/input/trajectory": f"{MOTION_PLANNING}/path_optimizer/trajectory"
+                }
+            },
+        ),
+        map_source="map_set",
+    )

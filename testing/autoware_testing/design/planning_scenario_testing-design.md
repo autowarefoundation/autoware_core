@@ -80,6 +80,29 @@ upstream stack would publish:
 The map frame is the Lanelet2 map's local frame. The scenario framework's own local frame is
 the OpenDRIVE frame; `map = local + (MapManager.mgrs_offset, MapManager.z_offset)`.
 
+### Where the map comes from
+
+`ScenarioDriverConfig.map_source` picks the Lanelet2 map the planners load and routes are
+matched on:
+
+- `"scenario"` (default): the file the scenario's `MapManager` loaded, in its own frame
+  (the offset above).
+- `"map_set"`: the map set the scenario framework writes under `driver.map_dir` at scenario
+  start (`ctx.map`): the world's OpenDRIVE converted to Lanelet2 by roadgen, or
+  `driver.lanelet2_path` copied. roadgen writes it in the OpenDRIVE frame, so the offset is 0. The planners start on the first tick, when the set is known. This is the source for a
+  map that is only an OpenDRIVE file; the scenario framework then places the scenario on the
+  same roadgen conversion (its `MapManager` with no `map.lanelet2_path`), so the planners,
+  the route and the conditions all read one map.
+
+```bash
+python3 -m autoware_testing.planning.scenario_test --name stop_sign_on_opendrive \
+  --output-dir <out> --pythonpath <dir of core_planning_slices.py> \
+  --policy core_planning_slices:behavior_on_map_set \
+  scenario=... map=... map.lanelet2_path=null driver.map_dir=<dir>
+```
+
+The scenario environment needs roadgen for it (`autoware-carla-scenario[map]`).
+
 ### Following the plan
 
 The planned `Trajectory` (from the point nearest the ego on, since a planner's trajectory
@@ -236,7 +259,7 @@ another repository (autoware_launch) is sliced the same way.
 ```bash
 # pipx comes from rosdep (`<test_depend>pipx</test_depend>`)
 pipx install --python "$(command -v python3)" --system-site-packages \
-  autoware-carla-scenario==<pinned> --pip-args "-c constraints.txt"
+  "autoware-carla-scenario[map]==<pinned>" --pip-args "-c constraints.txt"
 pipx inject autoware-carla-scenario autoware-eval-scenarios==<pinned>
 ```
 
@@ -279,6 +302,14 @@ JerkFiltered smoother): 10.6 s of simulated time in 22.6 s of wall time (211 tic
 - A slice's inputs without a ground truth or default (occupancy grid, external velocity
   limits, TF) are reported and left unfed; a planner that waits for one of them will not
   plan.
+- roadgen (0.47) converts an OpenDRIVE stop sign (signal 206) into a `traffic_sign`
+  regulatory element with only its `refers` sign and no `ref_line`, attached to the
+  junction's lanelet. Autoware's stop_line module stops at `ref_line`s, so it does not stop
+  on such a map; with the sign's line added as `ref_line`, the stop-sign scenario passes on
+  the roadgen map as on the original one (stop line 17.7 m vs 17.6 m ahead at the start).
+  The fix belongs in roadgen.
+- A scenario placed by lanelet ids runs on one Lanelet2 map only: roadgen's ids are not
+  the published map's.
 - A provider topic created only once the provider runs is declared (`provided_topics`:
   `/map/vector_map`), since discovery does not see it.
 
