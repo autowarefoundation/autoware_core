@@ -448,3 +448,19 @@ def _lanelet_heading(ll, point) -> float:
         if best is None or d < best[0]:
             best = (d, math.atan2(b.y - a.y, b.x - a.x))
     return best[1] if best else 0.0
+
+
+def slice_driver(launch_slice: Any, **config: Any) -> PlanningScenarioDriver:
+    """Drive the ego with planners cut out of a launch file (:class:`LaunchSlice`).
+
+    The slice is built per scenario from the map it loaded; its default inputs (empty
+    pointcloud, operation mode, map projector info) go out with the ground truth.
+    """
+    config.setdefault("closed_loop", os.environ.get("PLANNING_SCENARIO_OPEN_LOOP", "0") != "1")
+    return PlanningScenarioDriver(
+        ScenarioDriverConfig(
+            planner=launch_slice.planner_config,
+            extra_inputs=launch_slice.extra_inputs,
+            **config,
+        )
+    )

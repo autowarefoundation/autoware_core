@@ -171,6 +171,66 @@ record (`planning.jsonl`: what updated, spin time per planner, the plan's speeds
 It is skipped when the scenario environment is not installed;
 `AUTOWARE_PLANNING_SCENARIO_REQUIRED=1` makes that a failure (for CI).
 
+### Slices of a launch file
+
+A hand-written pipeline (above) tests one planner fast; it does not test the planners as
+they are deployed. A slice cuts some nodes out of a real launch file and runs them with
+the launch file's own parameters and remappings, so the launch file stays the one
+description of the planners:
+
+```python
+from autoware_testing.planning.carla_scenario import slice_driver
+from autoware_testing.planning.launch_slice import LaunchSlice
+
+def behavior():
+    return slice_driver(LaunchSlice(
+        "autoware_core_planning", "autoware_core_planning.launch.xml",
+        launch_arguments={"vehicle_param_file": VEHICLE_INFO, "is_simulation": "true"},
+        global_parameter_files=[VEHICLE_INFO],          # as autoware_global_parameter_loader
+        include=["path_generator", "behavior_velocity_planner",
+                 "path_to_trajectory_converter", "velocity_smoother"],
+        # motion_velocity_planner is cut out: the smoother reads the converted path instead
+        rewire={"velocity_smoother": {"~/input/trajectory": ".../path_optimizer/trajectory"}},
+    ))
+```
+
+1. **Read** (`read_launch`): the launch file is evaluated as `ros2 launch` would (arguments,
+   groups, namespaces, includes, conditions), but nothing is started. A `<node>` becomes
+   its component: `rclcpp_components_register_node` builds an executable that loads its
+   component by its `NodeFactoryTemplate<plugin>` name, which is read from the executable
+   (`resolve_plugin`). A `<node>` is a process with intra-process comms off, and is loaded
+   that way. An argument whose default cannot be evaluated (the uninstalled mission
+   planner's) is an error only for the nodes that use it.
+2. **Cut**: `include` / `exclude` by node name; `rewire` prepends remappings (ROS applies the
+   first matching rule) to bypass a cut-out node; `parameters` override per node.
+3. **Discover** (`discover_endpoints`): the slice and its providers (Autoware's Lanelet2 map
+   loader, from the scenario's map) are loaded once and the ROS graph gives what each node
+   publishes and subscribes to.
+4. **Plan** (`plan_slice`): a topic the slice reads and none of it publishes is an input.
+   The ground truth feeds those of its types (odometry, acceleration, objects, route), a
+   default feeds a few more (empty pointcloud, no traffic signals, the operation mode, the
+   map projector info), and the rest are reported. The trajectory no node of the slice reads
+   is the output. Nodes run upstream first; a cycle is broken in launch order, read one tick
+   late.
+
+The plan is logged at the start of every scenario:
+
+```text
+slice: /map/lanelet2_map_loader -> .../path_generator -> .../behavior_velocity_planner
+       -> .../path_to_trajectory_converter -> /planning/scenario_planning/velocity_smoother
+  output: /planning/trajectory
+  input /localization/kinematic_state <- ground truth (odometry)
+  input /planning/route <- ground truth (route)
+  input /system/operation_mode/state <- default OperationModeState
+  input /perception/occupancy_grid_map/map <- nothing (no ground truth for it)
+  ...
+```
+
+`autoware_core_planning` registers two slices of its launch file against the stop-sign
+scenario (`test/planning_scenario/core_planning_slices.py`): `lane_driving` (everything but
+the mission planner) and `behavior` (motion_velocity_planner cut out). A launch file in
+another repository (autoware_launch) is sliced the same way.
+
 ### The scenario environment
 
 ```bash
@@ -196,6 +256,18 @@ environment's Python.
 13 s of simulated time in 27 s of wall time (261 ticks), the scenario framework's own
 start-up included.
 
+The `lane_driving` slice of `autoware_core_planning.launch.xml` (its own parameters,
+JerkFiltered smoother): 10.6 s of simulated time in 22.6 s of wall time (211 ticks).
+
+| Node                         | First tick | Mean after | Max after |
+| ---------------------------- | ---------- | ---------- | --------- |
+| lanelet2_map_loader          | 0.41 s     | 0.2 ms     | 1.0 ms    |
+| path_generator               | 0.29 s     | 3.7 ms     | 11 ms     |
+| behavior_velocity_planner    | 0.55 s     | 0.4 ms     | 1.2 ms    |
+| path_to_trajectory_converter | 3 ms       | 0.2 ms     | 0.9 ms    |
+| motion_velocity_planner      | 0.59 s     | 1.1 ms     | 4.8 ms    |
+| velocity_smoother            | 5 ms       | 1.7 ms     | 6.3 ms    |
+
 ## Assumptions / Known limits
 
 - One `PlannerAdapter` per process at a time (the default rclcpp context, finding 2).
@@ -204,6 +276,11 @@ start-up included.
 - No TF is published; a planner that looks up `map`→`base_link` through TF needs it added.
 - Vehicle info is `autoware_test_utils`'s test vehicle, not the scenario's vehicle.
 - The route's segments carry the preferred lanelet only (no lane-change neighbours).
+- A slice's inputs without a ground truth or default (occupancy grid, external velocity
+  limits, TF) are reported and left unfed; a planner that waits for one of them will not
+  plan.
+- A provider topic created only once the provider runs is declared (`provided_topics`:
+  `/map/vector_map`), since discovery does not see it.
 
 ## Proposed framework extension
 
@@ -220,5 +297,8 @@ follower track it, instead of re-deriving the speeds from timed poses (finding 8
    fixtures, `add_planning_scenario_test()`.
 3. `autoware-eval-scenarios` on PyPI (scenario package, maps, `+planning_test=default`).
 4. `autoware_core`: the stop_line closed-loop test, then one per planner.
-5. `autoware_universe`: planner tests through the same CMake function.
-6. `autoware_carla_scenario`: plan speeds through the driver path (extension above).
+5. `autoware_core`: `launch_slice` (reading launch files, discovery, planning a slice) and
+   the `autoware_core_planning` slice tests.
+6. `autoware_launch`: slices of the deployed planning launch with its parameters.
+7. `autoware_universe`: planner tests through the same CMake function.
+8. `autoware_carla_scenario`: plan speeds through the driver path (extension above).

@@ -25,6 +25,11 @@
 
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>autoware_lint_common</test_depend>
+  <test_depend>autoware_map_loader</test_depend>
+  <test_depend>autoware_test_utils</test_depend>
+  <test_depend>autoware_testing</test_depend>
+  <test_depend>pipx</test_depend>
+  <!-- planning scenario tests: slices of the launch file in closed loop (test/planning_scenario) -->
 
   <export>
     <build_type>ament_cmake</build_type>

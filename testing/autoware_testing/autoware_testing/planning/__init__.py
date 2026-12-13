@@ -26,15 +26,19 @@ from .interfaces import OUTPUT_TYPES
 from .interfaces import PlanningInput
 from .interfaces import PlanningOutput
 from .interfaces import TopicSpec
+from .launch_slice import LaunchSlice
+from .launch_slice import SliceReport
 
 __all__ = [
     "ComponentConfig",
     "INPUT_TYPES",
+    "LaunchSlice",
     "OUTPUT_TYPES",
     "PlannerAdapter",
     "PlannerConfig",
     "PlannerNotReadyError",
     "PlanningInput",
     "PlanningOutput",
+    "SliceReport",
     "TopicSpec",
 ]

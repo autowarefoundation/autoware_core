@@ -340,6 +340,18 @@ public:
     return node_->get_topic_names_and_types();
   }
 
+  /// What one node publishes and subscribes to, from the ROS graph: {topic: [types]} each.
+  std::pair<
+    std::map<std::string, std::vector<std::string>>,
+    std::map<std::string, std::vector<std::string>>>
+  node_endpoints(const std::string & node_name, const std::string & node_namespace) const
+  {
+    const std::string ns = node_namespace.empty() ? "/" : node_namespace;
+    return {
+      node_->get_node_graph_interface()->get_publisher_names_and_types_by_node(node_name, ns),
+      node_->get_node_graph_interface()->get_subscriber_names_and_types_by_node(node_name, ns)};
+  }
+
 private:
   std::shared_ptr<rclcpp::GenericPublisher> publisher(const std::string & topic)
   {
@@ -411,5 +423,7 @@ PYBIND11_MODULE(_planning_native, m)
       py::arg("depth"), py::arg("reliable"), py::arg("transient_local"))
     .def("publisher_count", &IoNode::publisher_count, py::arg("topic"))
     .def("take", &IoNode::take, py::arg("topic"))
-    .def("topic_names_and_types", &IoNode::topic_names_and_types);
+    .def("topic_names_and_types", &IoNode::topic_names_and_types)
+    .def(
+      "node_endpoints", &IoNode::node_endpoints, py::arg("node_name"), py::arg("node_namespace"));
 }

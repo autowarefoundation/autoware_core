@@ -1,0 +1,19 @@
+<launch>
+  <arg name="topic_prefix" default="/test"/>
+  <arg name="needs_missing_package" default="$(find-pkg-share no_such_package_for_the_test)/x.yaml"/>
+  <arg name="with_extra" default="false"/>
+  <group>
+    <push-ros-namespace namespace="planning"/>
+    <node pkg="autoware_testing" exec="upstream_exe" name="upstream">
+      <param name="rate_hz" value="10.0"/>
+      <remap from="~/output/echo" to="$(var topic_prefix)/chain"/>
+    </node>
+    <node pkg="autoware_testing" exec="downstream_exe" name="downstream" namespace="motion">
+      <remap from="~/input/value" to="$(var topic_prefix)/chain"/>
+    </node>
+    <node pkg="autoware_testing" exec="extra_exe" name="extra" if="$(var with_extra)"/>
+    <node pkg="no_such_package_for_the_test" exec="x" name="uses_missing">
+      <param from="$(var needs_missing_package)"/>
+    </node>
+  </group>
+</launch>

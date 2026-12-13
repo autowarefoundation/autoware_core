@@ -80,18 +80,32 @@ class ComponentConfig:
     #: Autoware planners that read their inputs with InterProcessPollingSubscriber (take() from
     #: the RMW) must not enable it: an intra-process subscription ignores local publications.
     use_intra_process_comms: bool = True
+    #: A launch file's own parameter arguments, in its order (``--params-file <path>``,
+    #: ``-p <name>:=<yaml>``); ``parameters`` and ``use_sim_time`` come after and win.
+    launch_parameter_args: Sequence[str] = ()
+    #: A launch file's own remappings, in its order. ``remappings`` come first: ROS applies
+    #: the first rule that matches, so they win over these.
+    launch_remappings: Sequence[tuple[str, str]] = ()
 
     def ros_arguments(self) -> list[str]:
         args: list[str] = []
         for path in self.parameter_files:
             args += ["--params-file", os.fspath(path)]
+        args += list(self.launch_parameter_args)
         for key, value in {**self.parameters, "use_sim_time": True}.items():
             text = yaml.safe_dump(value, default_flow_style=True).strip()
             text = text.removesuffix("\n...").removesuffix("...").strip()
             args += ["-p", f"{key}:={text}"]
-        for src, dst in self.remappings.items():
+        for src, dst in [*self.remappings.items(), *self.launch_remappings]:
             args += ["-r", f"{src}:={dst}"]
         return args
+
+    @property
+    def fully_qualified_name(self) -> str:
+        namespace = self.namespace.rstrip("/")
+        if namespace and not namespace.startswith("/"):
+            namespace = "/" + namespace
+        return f"{namespace}/{self.name}"
 
 
 @dataclass
