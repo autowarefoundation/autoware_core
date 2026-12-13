@@ -101,7 +101,7 @@ python3 -m autoware_testing.planning.scenario_test --name stop_sign_on_opendrive
   scenario=... map=... map.lanelet2_path=null driver.map_dir=<dir>
 ```
 
-The scenario environment needs roadgen for it (`autoware-carla-scenario[map]`).
+The scenario environment needs roadgen 0.47.1 or later for it (`autoware-carla-scenario[map]`).
 
 ### Following the plan
 
@@ -302,12 +302,12 @@ JerkFiltered smoother): 10.6 s of simulated time in 22.6 s of wall time (211 tic
 - A slice's inputs without a ground truth or default (occupancy grid, external velocity
   limits, TF) are reported and left unfed; a planner that waits for one of them will not
   plan.
-- roadgen up to 0.47 converts an OpenDRIVE stop sign with no stop line object (CARLA writes
-  them as a type 206 signal at the start of the connecting road) into a `traffic_sign`
-  element without a `ref_line`, which Autoware's stop_line module does not stop for.
-  hdmap_generator `1855cf9` draws the line across the junction mouth; with it, the
-  stop-sign scenario passes on an OpenDRIVE-only map as on the original Lanelet2 map (stop
-  line 17.7 m vs 17.6 m ahead at the start). It needs a roadgen release.
+- roadgen 0.47.1 or later is needed: earlier versions convert an OpenDRIVE stop sign with
+  no stop line object (CARLA writes them as a type 206 signal at the start of the
+  connecting road) into a `traffic_sign` element without a `ref_line`, which Autoware's
+  stop_line module does not stop for. With 0.47.1 the stop-sign scenario passes on an
+  OpenDRIVE-only map as on the original Lanelet2 map (stop line 17.7 m vs 17.6 m ahead at
+  the start); autoware-carla-scenario's `map` extra requires it.
 - A scenario placed by lanelet ids runs on one Lanelet2 map only: roadgen's ids are not
   the published map's.
 - A provider topic created only once the provider runs is declared (`provided_topics`:
