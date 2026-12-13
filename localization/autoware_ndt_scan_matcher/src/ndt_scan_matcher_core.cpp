@@ -17,6 +17,7 @@
 #include <autoware/localization_util/matrix_type.hpp>
 #include <autoware/localization_util/tree_structured_parzen_estimator.hpp>
 #include <autoware/localization_util/util_func.hpp>
+#include <autoware/ndt_scan_matcher/ndt_backend_loader.hpp>
 #include <autoware/ndt_scan_matcher/ndt_omp/estimate_covariance.hpp>
 #include <autoware/ndt_scan_matcher/ndt_scan_matcher_core.hpp>
 #include <autoware/ndt_scan_matcher/particle.hpp>
@@ -44,6 +45,7 @@
 #include <future>
 #include <iomanip>
 #include <map>
+#include <stdexcept>
 #include <thread>
 #include <utility>
 #include <variant>
@@ -77,8 +79,13 @@ NDTScanMatcher::NDTScanMatcher(const rclcpp::NodeOptions & options)
   tf2_buffer_(this->get_clock()),
   tf2_listener_(tf2_buffer_, *this),
   is_activated_(false),
-  param_(this)
+  param_(declare_hyper_parameters(this))
 {
+  // Load the backend first, so that a wrong backend name stops the node before the constructor
+  // body creates publishers, subscriptions, services and timers. Only the tf broadcaster and the
+  // tf listener exist earlier, because they are members.
+  ndt_ptr_.with([&](auto & ndt_ptr) { ndt_ptr = create_ndt_backend(param_.ndt_backend); });
+
   timer_callback_group_ = this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
   rclcpp::CallbackGroup::SharedPtr initial_pose_callback_group =
     this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
@@ -186,8 +193,6 @@ NDTScanMatcher::NDTScanMatcher(const rclcpp::NodeOptions & options)
       &NDTScanMatcher::service_trigger_node, this, std::placeholders::_1, std::placeholders::_2),
     service_qos, sensor_callback_group);
 
-  ndt_ptr_.with([&](const auto & ndt_ptr) { ndt_ptr->setParams(param_.ndt); });
-
   initial_pose_buffer_ = std::make_unique<SmartPoseBuffer>(
     this->get_logger(), param_.validation.initial_pose_timeout_sec,
     param_.validation.initial_pose_distance_tolerance_m);
@@ -204,6 +209,10 @@ NDTScanMatcher::NDTScanMatcher(const rclcpp::NodeOptions & options)
       return this->get_differential_point_cloud_map(request);
     });
 
+  scan_match_diagnostics_ = std::make_unique<ScanMatchDiagnostics>(ScanMatchDiagnosticsConfig{
+    param_.validation.initial_to_result_distance_tolerance_m,
+    param_.validation.critical_upper_bound_exe_time_ms});
+
   diagnostics_scan_points_ = std::make_unique<DiagnosticsInterface>(this, "scan_matching_status");
   diagnostics_initial_pose_ =
     std::make_unique<DiagnosticsInterface>(this, "initial_pose_subscriber_status");
@@ -214,6 +223,19 @@ NDTScanMatcher::NDTScanMatcher(const rclcpp::NodeOptions & options)
 
   logger_configure_ = std::make_unique<
     autoware_utils_logging::BasicLoggerLevelConfigure<autoware::agnocast_wrapper::Node>>(this);
+}
+
+NdtBackend::SharedPtr NDTScanMatcher::create_ndt_backend(const std::string & backend_name)
+{
+  NdtBackend::SharedPtr backend = load_ndt_backend(backend_name);
+  try {
+    backend->initialize(param_.ndt);
+  } catch (const std::exception & e) {
+    throw std::runtime_error(
+      "Failed to initialize the NDT backend '" + backend_name + "': " + std::string(e.what()));
+  }
+  RCLCPP_INFO_STREAM(get_logger(), "NDT backend: " << backend->name());
+  return backend;
 }
 
 MapUpdateModule::GetDifferentialPointCloudMap::Response::ConstSharedPtr
@@ -520,8 +542,9 @@ bool NDTScanMatcher::callback_sensor_points_main(
     }
 
     // Warn if the lidar has gone out of the map range
-    if (map_update_module_->out_of_map_range(
-          interpolation_result.interpolated_pose.pose.pose.position)) {
+    if (
+      map_update_module_->out_of_map_range(
+        interpolation_result.interpolated_pose.pose.pose.position)) {
       std::stringstream msg;
 
       msg << "Lidar has gone out of the map range";
@@ -532,7 +555,7 @@ bool NDTScanMatcher::callback_sensor_points_main(
     }
 
     // check is_set_map_points
-    const bool is_set_map_points = ndt_ptr->hasTarget();
+    const bool is_set_map_points = ndt_ptr->has_target();
     diagnostics_scan_points_->add_key_value("is_set_map_points", is_set_map_points);
     if (!is_set_map_points) {
       std::stringstream message;
@@ -545,9 +568,8 @@ bool NDTScanMatcher::callback_sensor_points_main(
     // perform ndt scan matching
     const Eigen::Matrix4f initial_pose_matrix =
       pose_to_matrix4f(interpolation_result.interpolated_pose.pose.pose);
-    auto output_cloud = std::make_shared<pcl::PointCloud<PointSource>>();
-    ndt_ptr->align(*output_cloud, initial_pose_matrix, sensor_points_in_baselink_frame_);
-    const pclomp::NdtResult ndt_result = ndt_ptr->getResult();
+    const NdtResult ndt_result =
+      ndt_ptr->align(initial_pose_matrix, sensor_points_in_baselink_frame_);
 
     const geometry_msgs::msg::Pose result_pose_msg = matrix4f_to_pose(ndt_result.pose);
     std::vector<geometry_msgs::msg::Pose> transformation_msg_array;
@@ -556,37 +578,30 @@ bool NDTScanMatcher::callback_sensor_points_main(
       transformation_msg_array.push_back(pose_ros);
     }
 
+    ScanMatchDiagnosticValues diagnostic_values;
+    diagnostic_values.iteration_num = ndt_result.iteration_num;
+    diagnostic_values.maximum_iterations = ndt_ptr->get_params().max_iterations;
+    diagnostic_values.transform_probability = ndt_result.transform_probability;
+    diagnostic_values.nearest_voxel_transformation_likelihood =
+      ndt_result.nearest_voxel_transformation_likelihood;
+    diagnostic_values.transform_probability_array = ndt_result.transform_probability_array;
+    diagnostic_values.nearest_voxel_transformation_likelihood_array =
+      ndt_result.nearest_voxel_transformation_likelihood_array;
+
     // check iteration_num
-    diagnostics_scan_points_->add_key_value("iteration_num", ndt_result.iteration_num);
-    const bool is_ok_iteration_num = (ndt_result.iteration_num < ndt_ptr->getMaximumIterations());
-    if (!is_ok_iteration_num) {
-      std::stringstream message;
-      message << "The number of iterations has reached its upper limit. The number of iterations: "
-              << ndt_result.iteration_num << ", Limit: " << ndt_ptr->getMaximumIterations() << ".";
-      diagnostics_scan_points_->update_level_and_message(
-        diagnostic_msgs::msg::DiagnosticStatus::WARN, message.str());
-    }
+    const bool is_ok_iteration_num =
+      (ndt_result.iteration_num < ndt_ptr->get_params().max_iterations);
+    diagnostic_values.is_ok_iteration_num = is_ok_iteration_num;
 
     // check local_optimal_solution_oscillation_num
     constexpr int oscillation_num_threshold = 10;
     const int oscillation_num = count_oscillation(transformation_msg_array);
-    diagnostics_scan_points_->add_key_value(
-      "local_optimal_solution_oscillation_num", oscillation_num);
     const bool is_local_optimal_solution_oscillation =
       (oscillation_num > oscillation_num_threshold);
-    if (is_local_optimal_solution_oscillation) {
-      std::stringstream message;
-      message << "There is a possibility of oscillation in a local minimum";
-      diagnostics_scan_points_->update_level_and_message(
-        diagnostic_msgs::msg::DiagnosticStatus::WARN, message.str());
-    }
+    diagnostic_values.oscillation_num = oscillation_num;
+    diagnostic_values.is_local_optimal_solution_oscillation = is_local_optimal_solution_oscillation;
 
     // check score
-    diagnostics_scan_points_->add_key_value(
-      "transform_probability", ndt_result.transform_probability);
-    diagnostics_scan_points_->add_key_value(
-      "nearest_voxel_transformation_likelihood",
-      ndt_result.nearest_voxel_transformation_likelihood);
     double score = 0.0;
     double score_threshold = 0.0;
     if (param_.score_estimation.converged_param_type == ConvergedParamType::TRANSFORM_PROBABILITY) {
@@ -599,56 +614,21 @@ bool NDTScanMatcher::callback_sensor_points_main(
       score_threshold =
         param_.score_estimation.converged_param_nearest_voxel_transformation_likelihood;
     } else {
-      std::stringstream message;
-      message
-        << "Unknown converged param type. Please check `score_estimation.converged_param_type`";
-      diagnostics_scan_points_->update_level_and_message(
-        diagnostic_msgs::msg::DiagnosticStatus::ERROR, message.str());
+      diagnostic_values.is_known_converged_param_type = false;
+      apply_diagnostics_update(
+        *diagnostics_scan_points_, scan_match_diagnostics_->make_report(diagnostic_values));
       return false;
-    }
-
-    // check score diff
-    const std::vector<float> & tp_array = ndt_result.transform_probability_array;
-    if (static_cast<int>(tp_array.size()) != ndt_result.iteration_num + 1) {
-      // only publish warning to /diagnostics, not skip publishing pose
-      std::stringstream message;
-      message << "transform_probability_array size is not equal to iteration_num + 1."
-              << " transform_probability_array size: " << tp_array.size()
-              << ", iteration_num: " << ndt_result.iteration_num;
-      diagnostics_scan_points_->update_level_and_message(
-        diagnostic_msgs::msg::DiagnosticStatus::WARN, message.str());
-    } else {
-      const float diff = tp_array.back() - tp_array.front();
-      diagnostics_scan_points_->add_key_value("transform_probability_diff", diff);
-      diagnostics_scan_points_->add_key_value("transform_probability_before", tp_array.front());
-    }
-    const std::vector<float> & nvtl_array =
-      ndt_result.nearest_voxel_transformation_likelihood_array;
-    if (static_cast<int>(nvtl_array.size()) != ndt_result.iteration_num + 1) {
-      // only publish warning to /diagnostics, not skip publishing pose
-      std::stringstream message;
-      message
-        << "nearest_voxel_transformation_likelihood_array size is not equal to iteration_num + 1."
-        << " nearest_voxel_transformation_likelihood_array size: " << nvtl_array.size()
-        << ", iteration_num: " << ndt_result.iteration_num;
-      diagnostics_scan_points_->update_level_and_message(
-        diagnostic_msgs::msg::DiagnosticStatus::WARN, message.str());
-    } else {
-      const float diff = nvtl_array.back() - nvtl_array.front();
-      diagnostics_scan_points_->add_key_value("nearest_voxel_transformation_likelihood_diff", diff);
-      diagnostics_scan_points_->add_key_value(
-        "nearest_voxel_transformation_likelihood_before", nvtl_array.front());
     }
 
     bool is_ok_score = (score > score_threshold);
     if (!is_ok_score) {
-      std::stringstream message;
-      message << "Score is below the threshold. Score: " << score
-              << ", Threshold: " << score_threshold;
-      diagnostics_scan_points_->update_level_and_message(
-        diagnostic_msgs::msg::DiagnosticStatus::WARN, message.str());
-      RCLCPP_WARN_STREAM_THROTTLE(this->get_logger(), *this->get_clock(), 1000, message.str());
+      RCLCPP_WARN_STREAM_THROTTLE(
+        this->get_logger(), *this->get_clock(), 1000,
+        "Score is below the threshold. Score: " << score << ", Threshold: " << score_threshold);
     }
+    diagnostic_values.score = score;
+    diagnostic_values.score_threshold = score_threshold;
+    diagnostic_values.is_ok_score = is_ok_score;
 
     // check is_converged
     bool is_converged =
@@ -680,31 +660,18 @@ bool NDTScanMatcher::callback_sensor_points_main(
       ndt_covariance[0 + 6 * 1] = estimated_covariance_2d_adj(0, 1);
     }
 
-    // check distance_initial_to_result
-    const auto distance_initial_to_result = static_cast<double>(autoware::localization_util::norm(
-      interpolation_result.interpolated_pose.pose.pose.position, result_pose_msg.position));
-    diagnostics_scan_points_->add_key_value(
-      "distance_initial_to_result", distance_initial_to_result);
-    if (distance_initial_to_result > param_.validation.initial_to_result_distance_tolerance_m) {
-      std::stringstream message;
-      message << "distance_initial_to_result is too large (" << distance_initial_to_result
-              << " [m]).";
-      diagnostics_scan_points_->update_level_and_message(
-        diagnostic_msgs::msg::DiagnosticStatus::WARN, message.str());
-    }
+    diagnostic_values.distance_initial_to_result =
+      static_cast<double>(autoware::localization_util::norm(
+        interpolation_result.interpolated_pose.pose.pose.position, result_pose_msg.position));
 
-    // check execution_time
     const auto exe_end_time = std::chrono::system_clock::now();
     const auto duration_micro_sec =
       std::chrono::duration_cast<std::chrono::microseconds>(exe_end_time - exe_start_time).count();
     const auto exe_time = static_cast<float>(duration_micro_sec) / 1000.0f;
-    diagnostics_scan_points_->add_key_value("execution_time", exe_time);
-    if (exe_time > param_.validation.critical_upper_bound_exe_time_ms) {
-      std::stringstream message;
-      message << "NDT exe time is too long (took " << exe_time << " [ms]).";
-      diagnostics_scan_points_->update_level_and_message(
-        diagnostic_msgs::msg::DiagnosticStatus::WARN, message.str());
-    }
+    diagnostic_values.execution_time_ms = exe_time;
+
+    apply_diagnostics_update(
+      *diagnostics_scan_points_, scan_match_diagnostics_->make_report(diagnostic_values));
 
     // publish
     initial_pose_with_covariance_pub_->publish(interpolation_result.interpolated_pose);
@@ -769,9 +736,9 @@ bool NDTScanMatcher::callback_sensor_points_main(
       no_ground_points_aligned_pose_pub_->publish(std::move(no_ground_points_msg_in_map));
       // calculate score
       const auto no_ground_transform_probability = static_cast<float>(
-        ndt_ptr->calculateTransformationProbability(*no_ground_points_in_map_ptr));
+        ndt_ptr->calculate_transformation_probability(*no_ground_points_in_map_ptr));
       const auto no_ground_nearest_voxel_transformation_likelihood = static_cast<float>(
-        ndt_ptr->calculateNearestVoxelTransformationLikelihood(*no_ground_points_in_map_ptr));
+        ndt_ptr->calculate_nearest_voxel_transformation_likelihood(*no_ground_points_in_map_ptr));
       // pub score
       no_ground_transform_probability_pub_->publish(
         make_float32_stamped(sensor_ros_time, no_ground_transform_probability));
@@ -853,7 +820,7 @@ void NDTScanMatcher::publish_point_cloud(
 
 void NDTScanMatcher::publish_marker(
   const rclcpp::Time & sensor_ros_time, const std::vector<geometry_msgs::msg::Pose> & pose_array,
-  NormalDistributionsTransform & ndt_ref)
+  NdtBackend & ndt_ref)
 {
   auto marker_array = ALLOCATE_OUTPUT_MESSAGE_UNIQUE(ndt_marker_pub_);
   visualization_msgs::msg::Marker marker;
@@ -873,7 +840,8 @@ void NDTScanMatcher::publish_marker(
   }
 
   // TODO(Tier IV): delete old marker
-  for (; i < ndt_ref.getMaximumIterations() + 2;) {
+  const int max_iterations = ndt_ref.get_params().max_iterations;
+  for (; i < max_iterations + 2;) {
     marker.id = i++;
     marker.pose = geometry_msgs::msg::Pose();
     marker.color = exchange_color_crc(0);
@@ -919,8 +887,8 @@ int NDTScanMatcher::count_oscillation(
 }
 
 Eigen::Matrix2d NDTScanMatcher::estimate_covariance(
-  const pclomp::NdtResult & ndt_result, const Eigen::Matrix4f & initial_pose_matrix,
-  const rclcpp::Time & sensor_ros_time, NormalDistributionsTransform & ndt_ref)
+  const NdtResult & ndt_result, const Eigen::Matrix4f & initial_pose_matrix,
+  const rclcpp::Time & sensor_ros_time, NdtBackend & ndt_ref)
 {
   geometry_msgs::msg::PoseArray multi_ndt_result_msg;
   geometry_msgs::msg::PoseArray multi_initial_pose_msg;
@@ -942,7 +910,7 @@ Eigen::Matrix2d NDTScanMatcher::estimate_covariance(
       ndt_result, param_.covariance.covariance_estimation.initial_pose_offset_model_x,
       param_.covariance.covariance_estimation.initial_pose_offset_model_y);
     const pclomp::ResultOfMultiNdtCovarianceEstimation result_of_multi_ndt_covariance_estimation =
-      estimate_xy_covariance_by_multi_ndt(
+      pclomp::estimate_xy_covariance_by_multi_ndt(
         ndt_result, ndt_ref, poses_to_search, sensor_points_in_baselink_frame_);
     for (size_t i = 0; i < result_of_multi_ndt_covariance_estimation.ndt_initial_poses.size();
          i++) {
@@ -961,9 +929,10 @@ Eigen::Matrix2d NDTScanMatcher::estimate_covariance(
       ndt_result, param_.covariance.covariance_estimation.initial_pose_offset_model_x,
       param_.covariance.covariance_estimation.initial_pose_offset_model_y);
     const pclomp::ResultOfMultiNdtCovarianceEstimation
-      result_of_multi_ndt_score_covariance_estimation = estimate_xy_covariance_by_multi_ndt_score(
-        ndt_result, ndt_ref, poses_to_search, sensor_points_in_baselink_frame_,
-        param_.covariance.covariance_estimation.temperature);
+      result_of_multi_ndt_score_covariance_estimation =
+        pclomp::estimate_xy_covariance_by_multi_ndt_score(
+          ndt_result, ndt_ref, poses_to_search, sensor_points_in_baselink_frame_,
+          param_.covariance.covariance_estimation.temperature);
     for (const auto & sub_initial_pose_matrix : poses_to_search) {
       multi_initial_pose_msg.poses.push_back(matrix4f_to_pose(sub_initial_pose_matrix));
     }
@@ -976,10 +945,11 @@ Eigen::Matrix2d NDTScanMatcher::estimate_covariance(
 
 pcl::PointCloud<pcl::PointXYZRGB>::Ptr NDTScanMatcher::visualize_point_score(
   const pcl::shared_ptr<pcl::PointCloud<PointSource>> & sensor_points_in_map_ptr,
-  const float & lower_nvs, const float & upper_nvs, NormalDistributionsTransform & ndt_ref)
+  const float & lower_nvs, const float & upper_nvs, NdtBackend & ndt_ref)
 {
   pcl::PointCloud<pcl::PointXYZI> nvs_points_in_map_ptr_i;
-  nvs_points_in_map_ptr_i = ndt_ref.calculateNearestVoxelScoreEachPoint(*sensor_points_in_map_ptr);
+  nvs_points_in_map_ptr_i =
+    ndt_ref.calculate_nearest_voxel_score_each_point(*sensor_points_in_map_ptr);
   pcl::PointCloud<pcl::PointXYZRGB>::Ptr nvs_points_in_map_ptr_rgb{
     new pcl::PointCloud<pcl::PointXYZRGB>};
 
@@ -1000,9 +970,9 @@ pcl::PointCloud<pcl::PointXYZRGB>::Ptr NDTScanMatcher::visualize_point_score(
 }
 
 void NDTScanMatcher::add_regularization_pose(
-  const rclcpp::Time & sensor_ros_time, NormalDistributionsTransform & ndt_ref)
+  const rclcpp::Time & sensor_ros_time, NdtBackend & ndt_ref)
 {
-  ndt_ref.unsetRegularizationPose();
+  ndt_ref.unset_regularization_pose();
   std::optional<SmartPoseBuffer::InterpolateResult> interpolation_result_opt =
     regularization_pose_buffer_->interpolate(sensor_ros_time);
   if (!interpolation_result_opt) {
@@ -1012,7 +982,7 @@ void NDTScanMatcher::add_regularization_pose(
   const SmartPoseBuffer::InterpolateResult & interpolation_result =
     interpolation_result_opt.value();
   const Eigen::Matrix4f pose = pose_to_matrix4f(interpolation_result.interpolated_pose.pose.pose);
-  ndt_ref.setRegularizationPose(pose);
+  ndt_ref.set_regularization_pose(pose);
 }
 
 void NDTScanMatcher::service_trigger_node(
@@ -1099,7 +1069,7 @@ void NDTScanMatcher::service_ndt_align_main(
 
   ndt_ptr_.with([&](auto & ndt_ptr) {
     // check is_set_map_points
-    bool is_set_map_points = ndt_ptr->hasTarget();
+    bool is_set_map_points = ndt_ptr->has_target();
     diagnostics_ndt_align_->add_key_value("is_set_map_points", is_set_map_points);
     if (!is_set_map_points) {
       std::stringstream message;
@@ -1126,6 +1096,7 @@ void NDTScanMatcher::service_ndt_align_main(
 
     // estimate initial pose
     const auto [pose_with_covariance, score] = align_pose(initial_pose_msg_in_map_frame, *ndt_ptr);
+    diagnostics_ndt_align_->add_key_value("best_particle_score", score);
 
     // check reliability of initial pose result
     res->reliable =
@@ -1141,8 +1112,7 @@ void NDTScanMatcher::service_ndt_align_main(
 }
 
 std::tuple<geometry_msgs::msg::PoseWithCovarianceStamped, double> NDTScanMatcher::align_pose(
-  const geometry_msgs::msg::PoseWithCovarianceStamped & initial_pose_with_cov,
-  NormalDistributionsTransform & ndt_ref)
+  const geometry_msgs::msg::PoseWithCovarianceStamped & initial_pose_with_cov, NdtBackend & ndt_ref)
 {
   autoware::localization_util::output_pose_with_cov_to_log(
     get_logger(), "align_pose_input", initial_pose_with_cov);
@@ -1172,7 +1142,6 @@ std::tuple<geometry_msgs::msg::PoseWithCovarianceStamped, double> NDTScanMatcher
     param_.initial_pose_estimation.n_startup_trials, sample_mean, sample_stddev);
 
   std::vector<Particle> particle_array;
-  auto output_cloud = std::make_shared<pcl::PointCloud<PointSource>>();
 
   // publish the estimated poses in 20 times to see the progress and to avoid dropping data
   visualization_msgs::msg::MarkerArray marker_array;
@@ -1196,8 +1165,8 @@ std::tuple<geometry_msgs::msg::PoseWithCovarianceStamped, double> NDTScanMatcher
     initial_pose.orientation = tf2::toMsg(tf_quaternion);
 
     const Eigen::Matrix4f initial_pose_matrix = pose_to_matrix4f(initial_pose);
-    ndt_ref.align(*output_cloud, initial_pose_matrix, sensor_points_in_baselink_frame_);
-    const pclomp::NdtResult ndt_result = ndt_ref.getResult();
+    const NdtResult ndt_result =
+      ndt_ref.align(initial_pose_matrix, sensor_points_in_baselink_frame_);
 
     Particle particle(
       initial_pose, matrix4f_to_pose(ndt_result.pose),
@@ -1241,7 +1210,6 @@ std::tuple<geometry_msgs::msg::PoseWithCovarianceStamped, double> NDTScanMatcher
 
   autoware::localization_util::output_pose_with_cov_to_log(
     get_logger(), "align_pose_output", result_pose_with_cov_msg);
-  diagnostics_ndt_align_->add_key_value("best_particle_score", best_particle_ptr->score);
 
   return std::make_tuple(result_pose_with_cov_msg, best_particle_ptr->score);
 }

@@ -17,9 +17,9 @@
 #include "autoware/velocity_smoother/smoother/linf_pseudo_jerk_smoother.hpp"
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
+#include <tf2/LinearMath/Quaternion.hpp>
 
 #include <gtest/gtest.h>
-#include <tf2/LinearMath/Quaternion.h>
 
 #include <memory>
 #include <string>

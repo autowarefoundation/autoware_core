@@ -33,8 +33,6 @@ target_include_directories(autoware_ekf_localizer
   $<INSTALL_INTERFACE:include/autoware_ekf_localizer>
 )
 
-ament_target_dependencies(${PROJECT_NAME} autoware_agnocast_wrapper)
-
 autoware_agnocast_wrapper_register_node(${PROJECT_NAME}
   PLUGIN "autoware::ekf_localizer::EKFLocalizerNode"
   EXECUTABLE ${PROJECT_NAME}_node
@@ -51,8 +49,7 @@ function(add_testcase filepath)
   ament_add_gtest(${test_name} ${filepath})
   target_link_libraries("${test_name}" ${PROJECT_NAME})
   target_include_directories("${test_name}" PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-  ament_target_dependencies(${test_name} ${${PROJECT_NAME}_FOUND_BUILD_DEPENDS})
-  ament_target_dependencies(${test_name} autoware_agnocast_wrapper)
+  target_link_libraries(${test_name} ${autoware_agnocast_wrapper_TARGETS})
   autoware_agnocast_wrapper_setup(${test_name})
 endfunction()
 

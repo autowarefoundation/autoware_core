@@ -17,8 +17,8 @@
         },
         "max_twist_queue_size": {
           "type": "integer",
-          "description": "Maximum size of the twist queue, if multiple measurements arrive within one ekf_dt, this limits must be adjusted.",
-          "default": 2
+          "description": "Maximum size of the twist queue. Each twist is used in twist_smoothing_steps consecutive EKF ticks, so set it to at least ceil(twist_smoothing_steps * twist_rate / predict_frequency) + margin, where twist_rate is the total rate on the twist input and margin is at least 1 to absorb arrival jitter (ceil(twist_rate / predict_frequency) + 1 to also tolerate one skipped EKF tick). If it is too small, twists are dropped before being reused and are under-weighted.",
+          "default": 5
         },
         "twist_gate_dist": {
           "type": "number",

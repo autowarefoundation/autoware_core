@@ -7,7 +7,7 @@ It receives roughly estimated initial pose from GNSS/user.
 Passing the pose to `ndt_scan_matcher`, and it gets a calculated ego pose from `ndt_scan_matcher` via service.
 Finally, it publishes the initial pose to `ekf_localizer`.
 This node depends on the map height fitter library.
-[See here for more details.](../../map/autoware_map_height_fitter/README.md)
+[See here for more details.](../../common/autoware_map_height_fitter/README.md)
 
 ## Interfaces
 
@@ -53,9 +53,9 @@ If the score of initial pose estimation result is lower than score threshold, ER
 
 ## Connection with Default AD API
 
-This `autoware_pose_initializer` is used via default AD API. For detailed description of the API description, please refer to [the description of `autoware_default_adapi`](https://github.com/autowarefoundation/autoware_universe/blob/main/system/autoware_default_adapi_universe/document/localization.md).
+This `autoware_pose_initializer` is used via default AD API. For detailed description of the API description, please refer to [the description of `autoware_default_adapi`](../../api/autoware_default_adapi/document/localization.md).
 
-<img src="https://github.com/autowarefoundation/autoware_universe/blob/main/system/autoware_default_adapi_universe/document/images/localization.drawio.svg" alt="drawing" width="800"/>
+<img src="../../api/autoware_default_adapi/document/images/localization.drawio.svg" alt="drawing" width="800"/>
 
 ## Initialize pose via CLI
 

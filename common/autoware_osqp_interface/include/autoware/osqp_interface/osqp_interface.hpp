@@ -49,9 +49,16 @@ struct OSQPResult
 class OSQP_INTERFACE_PUBLIC OSQPInterface
 {
 private:
-  std::unique_ptr<OSQPWorkspace, std::function<void(OSQPWorkspace *)>> m_work;
+#ifdef AUTOWARE_OSQP_INTERFACE_OSQP_1
+  using Workspace = OSQPSolver;
+#else
+  using Workspace = OSQPWorkspace;
+#endif
+  std::unique_ptr<Workspace, std::function<void(Workspace *)>> m_work;
   std::unique_ptr<OSQPSettings> m_settings;
+#ifndef AUTOWARE_OSQP_INTERFACE_OSQP_1
   std::unique_ptr<OSQPData> m_data;
+#endif
   // store last work info since work is cleaned up at every execution to prevent memory leak.
   OSQPInfo m_latest_work_info;
   // Number of parameters to optimize
@@ -64,7 +71,7 @@ private:
   // Runs the solver on the stored problem.
   OSQPResult solve();
 
-  static void OSQPWorkspaceDeleter(OSQPWorkspace * ptr) noexcept;
+  static void OSQPWorkspaceDeleter(Workspace * ptr) noexcept;
 
 public:
   /// \brief Constructor without problem formulation

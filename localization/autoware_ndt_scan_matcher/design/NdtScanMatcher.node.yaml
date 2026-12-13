@@ -38,6 +38,10 @@ publishers:
     message_type: geometry_msgs/msg/PoseWithCovarianceStamped
     description: Estimated pose with covariance.
     remap_target: ndt_pose_with_covariance
+  - name: initial_to_result_relative_pose
+    message_type: geometry_msgs/msg/PoseStamped
+    description: Pose of the scan matching result relative to its initial pose.
+    remap_target: initial_to_result_relative_pose
   - name: diagnostics
     message_type: diagnostic_msgs/msg/DiagnosticArray
     description: Scan matching status, including score, iteration count and map availability.
@@ -76,4 +80,5 @@ processes:
     outcomes:
       - to_output: pose
       - to_output: pose_with_covariance
+      - to_output: initial_to_result_relative_pose
       - to_output: diagnostics
