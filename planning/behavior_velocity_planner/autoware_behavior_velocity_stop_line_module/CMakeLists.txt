@@ -25,6 +25,15 @@ if(BUILD_TESTING)
     ${PROJECT_NAME}
   )
   target_include_directories(test_${PROJECT_NAME} PRIVATE src)
+
+  # Closed loop: path_generator -> behavior_velocity_planner (stop_line only) ->
+  # velocity_smoother drive the ego through a stop-sign scenario (autoware-eval-scenarios).
+  add_planning_scenario_test(planning_scenario_stop_sign
+    POLICY stop_line_pipeline:driver
+    SCENARIO planning/stop_sign
+    MAP town10hd_opt
+    TIMEOUT 300
+  )
 endif()
 
 autoware_ament_auto_package(INSTALL_TO_SHARE config)

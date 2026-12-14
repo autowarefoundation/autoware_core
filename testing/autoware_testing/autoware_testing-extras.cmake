@@ -15,3 +15,5 @@
 find_package(ros_testing REQUIRED)
 
 include("${autoware_testing_DIR}/add_smoke_test.cmake")
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+include("${autoware_testing_DIR}/add_planning_scenario_test.cmake")
