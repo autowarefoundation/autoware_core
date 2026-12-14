@@ -15,8 +15,8 @@
 #ifndef TEST_CASE_HPP_
 #define TEST_CASE_HPP_
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware_test_utils/mock_data_parser.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 
 #include <geometry_msgs/msg/pose.hpp>
 
@@ -24,7 +24,6 @@
 #include <lanelet2_routing/Forward.h>
 #include <yaml-cpp/yaml.h>
 
-#include <filesystem>
 #include <iostream>
 #include <string>
 #include <unordered_map>
@@ -43,8 +42,8 @@ inline TestCaseFormat1 load_test_case_format1(const YAML::Node & node)
 {
   const auto map_rel_path = node["map_rel_path"].as<std::string>();
   const auto map_abs_path =
-    std::filesystem::path(ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
-    "sample_map" / map_rel_path;
+    autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") / "sample_map" /
+    map_rel_path;
   int cnt = 0;
   std::unordered_map<std::string, geometry_msgs::msg::Pose> manual_poses;
   for (const auto & pose : node["manual_poses"]) {

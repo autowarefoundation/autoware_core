@@ -15,8 +15,8 @@
 #include "autoware/path_generator/path_generator_node.hpp"
 #include "utils_test.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/lanelet2_utils/conversion.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <autoware_internal_planning_msgs/msg/path_with_lane_id.hpp>
@@ -59,9 +59,9 @@ protected:
 
     // Load params
     const auto autoware_test_utils_dir =
-      ament_index_cpp::get_package_share_directory("autoware_test_utils");
+      autoware_utils_system::get_package_share_path("autoware_test_utils").string();
     const auto path_generator_dir =
-      ament_index_cpp::get_package_share_directory("autoware_path_generator");
+      autoware_utils_system::get_package_share_path("autoware_path_generator").string();
     const auto node_options = rclcpp::NodeOptions{}.arguments(
       {"--ros-args", "--params-file",
        autoware_test_utils_dir + "/config/test_vehicle_info.param.yaml", "--params-file",

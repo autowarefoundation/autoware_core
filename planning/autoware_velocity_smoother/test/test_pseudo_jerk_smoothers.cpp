@@ -16,7 +16,7 @@
 #include "autoware/velocity_smoother/smoother/l2_pseudo_jerk_smoother.hpp"
 #include "autoware/velocity_smoother/smoother/linf_pseudo_jerk_smoother.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <tf2/LinearMath/Quaternion.hpp>
 
 #include <gtest/gtest.h>
@@ -73,9 +73,10 @@ TrajectoryPoints createTrajectoryWithStopAtEnd(double velocity, double length, d
 rclcpp::NodeOptions makeNodeOptions(const std::string & algorithm_param_file)
 {
   rclcpp::NodeOptions options;
-  const auto test_utils_dir = ament_index_cpp::get_package_share_directory("autoware_test_utils");
+  const auto test_utils_dir =
+    autoware_utils_system::get_package_share_path("autoware_test_utils").string();
   const auto smoother_dir =
-    ament_index_cpp::get_package_share_directory("autoware_velocity_smoother");
+    autoware_utils_system::get_package_share_path("autoware_velocity_smoother").string();
 
   options.arguments({
     "--ros-args",

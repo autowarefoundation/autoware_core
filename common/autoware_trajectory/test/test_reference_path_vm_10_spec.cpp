@@ -18,9 +18,9 @@
 #include "test_case.hpp"
 #include "test_plot.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/lanelet2_utils/conversion.hpp>
 #include <autoware_utils_geometry/geometry.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <range/v3/all.hpp>
 
 #include <gtest/gtest.h>
@@ -92,8 +92,8 @@ protected:
   void SetUp() override
   {
     const auto test_case_path =
-      std::filesystem::path(ament_index_cpp::get_package_share_directory("autoware_trajectory")) /
-      "test_data" / GetParam();
+      autoware_utils_system::get_package_share_path("autoware_trajectory") / "test_data" /
+      GetParam();
     const auto test_case_data = autoware::test_utils::load_test_case(test_case_path.string());
 
     lanelet_map_ = lanelet2_utils::load_mgrs_coordinate_map(test_case_data.map_abs_path);

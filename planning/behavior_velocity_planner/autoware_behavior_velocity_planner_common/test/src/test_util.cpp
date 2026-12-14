@@ -16,6 +16,8 @@
 #include "autoware_test_utils/autoware_test_utils.hpp"
 #include "utils.hpp"
 
+#include <autoware_utils_system/get_package_share_path.hpp>
+
 #include <autoware_internal_planning_msgs/msg/path_with_lane_id.hpp>
 #include <autoware_planning_msgs/msg/path_point.hpp>
 #include <geometry_msgs/msg/point.hpp>
@@ -23,6 +25,8 @@
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 #include <gtest/gtest.h>
+
+#include <string>
 
 using namespace autoware::behavior_velocity_planner;                  // NOLINT
 using namespace autoware::behavior_velocity_planner::planning_utils;  // NOLINT
@@ -428,7 +432,8 @@ TEST(PlanningUtilsTest, ExtendSegmentToBounds)
 
 TEST(PlanningUtilsTest, getConstLaneletsFromIds)
 {
-  const auto package_dir = ament_index_cpp::get_package_share_directory("autoware_test_utils");
+  const auto package_dir =
+    autoware_utils_system::get_package_share_path("autoware_test_utils").string();
   lanelet::LaneletMapPtr map =
     autoware::test_utils::loadMap(package_dir + "/test_map/lanelet2_map.osm");
 

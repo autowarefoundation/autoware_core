@@ -16,7 +16,7 @@ if(BUILD_TESTING)
 
   target_link_libraries(test_${PROJECT_NAME}
     vehicle_info_utils
-    ament_index_cpp::ament_index_cpp
+    ${autoware_utils_system_TARGETS}
   )
 
   # Pure (no-ROS) unit tests for the vehicle_info free functions and VehicleInfo methods.

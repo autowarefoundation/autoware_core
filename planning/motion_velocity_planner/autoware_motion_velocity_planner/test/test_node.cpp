@@ -16,6 +16,7 @@
 
 #include <autoware_test_utils/autoware_test_utils.hpp>
 #include <autoware_test_utils/mock_data_parser.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <autoware_internal_debug_msgs/msg/float64_stamped.hpp>
@@ -67,7 +68,7 @@ public:
 
     // construct topics
     test_data_file_ =
-      ament_index_cpp::get_package_share_directory("autoware_motion_velocity_planner") +
+      autoware_utils_system::get_package_share_path("autoware_motion_velocity_planner").string() +
       "/test_data/subscribed_topics.yaml";
     map_path_ = autoware::test_utils::get_absolute_path_to_lanelet_map(
       "autoware_motion_velocity_planner", "lanelet2_map.osm");
@@ -277,25 +278,25 @@ protected:
     launch_modules_param += "]";
 
     const auto vehicle_info_config_file =
-      ament_index_cpp::get_package_share_directory("autoware_motion_velocity_planner") +
+      autoware_utils_system::get_package_share_path("autoware_motion_velocity_planner").string() +
       "/test_config/vehicle_info.param.yaml";
     const auto common_config_file =
-      ament_index_cpp::get_package_share_directory("autoware_motion_velocity_planner") +
+      autoware_utils_system::get_package_share_path("autoware_motion_velocity_planner").string() +
       "/test_config/common.param.yaml";
     const auto nearest_search_config_file =
-      ament_index_cpp::get_package_share_directory("autoware_motion_velocity_planner") +
+      autoware_utils_system::get_package_share_path("autoware_motion_velocity_planner").string() +
       "/test_config/nearest_search.param.yaml";
     const auto analytical_config_file =
-      ament_index_cpp::get_package_share_directory("autoware_motion_velocity_planner") +
+      autoware_utils_system::get_package_share_path("autoware_motion_velocity_planner").string() +
       "/test_config/autoware_velocity_smoother/Analytical.param.yaml";
     const auto velocity_smoother_config_file =
-      ament_index_cpp::get_package_share_directory("autoware_motion_velocity_planner") +
+      autoware_utils_system::get_package_share_path("autoware_motion_velocity_planner").string() +
       "/test_config/autoware_velocity_smoother/velocity_smoother.param.yaml";
     const auto motion_velocity_planner_config_file =
-      ament_index_cpp::get_package_share_directory("autoware_motion_velocity_planner") +
+      autoware_utils_system::get_package_share_path("autoware_motion_velocity_planner").string() +
       "/test_config/motion_velocity_planner/motion_velocity_planner.param.yaml";
     const auto obstacle_stop_config_file =
-      ament_index_cpp::get_package_share_directory("autoware_motion_velocity_planner") +
+      autoware_utils_system::get_package_share_path("autoware_motion_velocity_planner").string() +
       "/test_config/motion_velocity_planner/obstacle_stop.param.yaml";
 
     std::vector<std::string> args;
@@ -512,10 +513,11 @@ TEST_F(TestMotionVelocityPlannerNode, trigger_traffic_light_logic)
     listener_node_->received_clear_velocity_limit_);
 
   publisher_node_->test_data_file_ =
-    ament_index_cpp::get_package_share_directory("autoware_motion_velocity_planner") +
+    autoware_utils_system::get_package_share_path("autoware_motion_velocity_planner").string() +
     "/test_data/test_traffic_light.yaml";
-  publisher_node_->map_path_ = ament_index_cpp::get_package_share_directory("autoware_test_utils") +
-                               "/test_map/intersection/lanelet2_map.osm";
+  publisher_node_->map_path_ =
+    autoware_utils_system::get_package_share_path("autoware_test_utils").string() +
+    "/test_map/intersection/lanelet2_map.osm";
   publisher_node_->construct_topics();
 
   publisher_node_->publish_lanelet_map();
