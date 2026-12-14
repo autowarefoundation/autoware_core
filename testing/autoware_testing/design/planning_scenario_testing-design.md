@@ -321,6 +321,7 @@ JerkFiltered smoother): 10.6 s of simulated time in 22.6 s of wall time (211 tic
 
   With 0.47.2 the stop-sign scenario passes on an OpenDRIVE-only map as on the original
   Lanelet2 map, on Nishi-Shinjuku and on Town10HD_Opt.
+
 - A scenario placed by lanelet ids runs on one Lanelet2 map only: roadgen's ids are not
   the published map's.
 - A provider topic created only once the provider runs is declared (`provided_topics`:
