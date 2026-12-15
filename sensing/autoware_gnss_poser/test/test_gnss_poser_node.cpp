@@ -56,6 +56,7 @@
 #include <tf2_msgs/msg/tf_message.hpp>
 
 #include <gtest/gtest.h>
+#include <tf2_ros/version.h>
 
 #include <algorithm>
 #include <chrono>
@@ -362,7 +363,11 @@ public:
   PeerNode()
   : rclcpp::Node("gnss_poser_integration_peer"),
     tf_buffer_(get_clock()),
+#if TF2_ROS_VERSION_GTE(0, 45, 0)
+    tf_listener_(tf_buffer_, *this, /*spin_thread=*/false)
+#else
     tf_listener_(tf_buffer_, this, /*spin_thread=*/false)
+#endif
   {
     projector_pub_ = create_publisher<MapProjectorInfo>(
       "/map/map_projector_info", rclcpp::QoS{1}.transient_local());
