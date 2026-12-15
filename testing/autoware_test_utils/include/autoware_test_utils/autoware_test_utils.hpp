@@ -575,19 +575,18 @@ void publishToTargetNode(
 
   autoware::test_utils::setPublisher<T>(test_node, topic_name, publisher);
 
-  const auto test_context = test_node->get_node_base_interface()->get_context();
-  const auto target_context = target_node->get_node_base_interface()->get_context();
-  rclcpp::ExecutorOptions options;
-  options.context = test_context;
-  rclcpp::executors::SingleThreadedExecutor test_executor(options);
-  options.context = target_context;
-  rclcpp::executors::SingleThreadedExecutor target_executor(options);
+  rclcpp::ExecutorOptions test_options;
+  test_options.context = test_node->get_node_base_interface()->get_context();
+  rclcpp::executors::SingleThreadedExecutor test_executor(test_options);
+  rclcpp::ExecutorOptions target_options;
+  target_options.context = target_node->get_node_base_interface()->get_context();
+  rclcpp::executors::SingleThreadedExecutor target_executor(target_options);
 
   constexpr auto kTimeout = std::chrono::seconds(5);
   constexpr auto kWaitInterval = std::chrono::milliseconds(100);
   const auto start = std::chrono::steady_clock::now();
 
-  while (rclcpp::ok(test_context) && rclcpp::ok(target_context) &&
+  while (rclcpp::ok(test_options.context) && rclcpp::ok(target_options.context) &&
          (std::chrono::steady_clock::now() - start) < kTimeout) {
     if (target_node->count_subscribers(topic_name) > 0) {
       break;

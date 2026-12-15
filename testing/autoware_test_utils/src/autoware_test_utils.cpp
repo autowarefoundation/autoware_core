@@ -348,8 +348,9 @@ void spinSomeNodes(
   if (target_node->get_context() == test_node->get_context()) {
     executor.add_node(target_node);
   } else {
-    options.context = target_node->get_context();
-    target_executor.emplace(options);
+    rclcpp::ExecutorOptions target_options;
+    target_options.context = target_node->get_context();
+    target_executor.emplace(target_options);
     target_executor->add_node(target_node);
   }
 
