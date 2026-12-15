@@ -29,6 +29,7 @@
 #include <lanelet2_io/io_handlers/Serialize.h>
 #include <yaml-cpp/yaml.h>
 
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -337,12 +338,27 @@ void spinSomeNodes(
   rclcpp::node_interfaces::NodeBaseInterface::SharedPtr test_node,
   rclcpp::node_interfaces::NodeBaseInterface::SharedPtr target_node, const int repeat_count)
 {
-  rclcpp::executors::SingleThreadedExecutor executor;
+  rclcpp::ExecutorOptions options;
+  options.context = test_node->get_context();
+  rclcpp::executors::SingleThreadedExecutor executor(options);
   executor.add_node(test_node);
-  executor.add_node(target_node);
+
+  // An executor can only attach nodes from its own context.
+  std::optional<rclcpp::executors::SingleThreadedExecutor> target_executor;
+  if (target_node->get_context() == test_node->get_context()) {
+    executor.add_node(target_node);
+  } else {
+    options.context = target_node->get_context();
+    target_executor.emplace(options);
+    target_executor->add_node(target_node);
+  }
+
   for (int i = 0; i < repeat_count; i++) {
     executor.spin_some(std::chrono::milliseconds(100));
-    rclcpp::sleep_for(std::chrono::milliseconds(100));
+    if (target_executor) {
+      target_executor->spin_some(std::chrono::milliseconds(100));
+    }
+    rclcpp::sleep_for(std::chrono::milliseconds(100), test_node->get_context());
   }
 }
 

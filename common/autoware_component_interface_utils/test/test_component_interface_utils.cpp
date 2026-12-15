@@ -24,6 +24,7 @@
 #include <autoware/component_interface_specs/control.hpp>
 #include <autoware/component_interface_specs/planning.hpp>
 #include <autoware/component_interface_specs/system.hpp>
+#include <rclcpp/executors/single_threaded_executor.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <algorithm>
@@ -370,12 +371,13 @@ public:
 /// rather than assumed.
 bool spin_until(const rclcpp::Node::SharedPtr & node, const std::function<bool()> & done)
 {
+  rclcpp::executors::SingleThreadedExecutor executor;
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   while (std::chrono::steady_clock::now() < deadline) {
     if (done()) {
       return true;
     }
-    rclcpp::spin_some(node);
+    executor.spin_node_some(node);
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
   return done();
