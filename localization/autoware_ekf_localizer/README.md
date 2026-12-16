@@ -157,10 +157,11 @@ Each measurement is used in `*_smoothing_steps` consecutive EKF ticks, so the qu
 
 `max_queue_size >= ceil(smoothing_steps * input_frequency / predict_frequency) + jitter + margin`
 
-- `jitter`: 1 per publisher on the input topic
+- `input_frequency`: the frequency [Hz] of one publisher on the input topic
+- `jitter`: 1
 - `margin`: the room for late EKF ticks. A tick late by one period adds `ceil(input_frequency / predict_frequency)` measurements.
 
-With several publishers, compute `ceil(smoothing_steps * input_frequency / predict_frequency) + jitter` for each publisher and add them up, then add `margin`.
+With several publishers, compute the right-hand side, including `margin`, for each publisher with its own `input_frequency`, and add them up.
 
 If the size is too small, measurements are dropped before being reused and are under-weighted, because their covariance is still multiplied by `smoothing_steps`.
 
