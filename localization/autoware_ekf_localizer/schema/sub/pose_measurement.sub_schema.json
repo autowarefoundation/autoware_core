@@ -35,6 +35,7 @@
         "pose_additional_delay",
         "pose_measure_uncertainty_time",
         "pose_smoothing_steps",
+        "max_pose_queue_size",
         "pose_gate_dist"
       ],
       "additionalProperties": false

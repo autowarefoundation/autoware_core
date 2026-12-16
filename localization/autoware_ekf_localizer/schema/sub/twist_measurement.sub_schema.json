@@ -26,7 +26,12 @@
           "default": 46.1
         }
       },
-      "required": ["twist_additional_delay", "twist_smoothing_steps", "twist_gate_dist"],
+      "required": [
+        "twist_additional_delay",
+        "twist_smoothing_steps",
+        "max_twist_queue_size",
+        "twist_gate_dist"
+      ],
       "additionalProperties": false
     }
   }
