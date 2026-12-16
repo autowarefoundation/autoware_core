@@ -17,6 +17,7 @@
 #include <autoware/point_types/types.hpp>
 #include <autoware_test_utils/autoware_test_utils.hpp>
 #include <autoware_utils_system/get_package_share_path.hpp>
+#include <rclcpp/executors/single_threaded_executor.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <pcl_msgs/msg/point_indices.hpp>
@@ -127,13 +128,14 @@ protected:
     const std::function<bool()> & condition,
     std::chrono::milliseconds timeout = std::chrono::milliseconds(30000))
   {
+    rclcpp::executors::SingleThreadedExecutor executor;
     const auto start_time = std::chrono::steady_clock::now();
     while (std::chrono::steady_clock::now() - start_time < timeout) {
       if (condition()) {
         return true;
       }
 
-      rclcpp::spin_some(node_);
+      executor.spin_node_some(node_);
 
       // Refresh rate before next check (10ms)
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
