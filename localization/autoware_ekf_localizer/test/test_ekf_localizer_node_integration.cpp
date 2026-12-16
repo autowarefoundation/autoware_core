@@ -66,7 +66,7 @@ protected:
       {"pose_measurement.pose_gate_dist", 49.5},
       {"twist_measurement.twist_additional_delay", 0.0},
       {"twist_measurement.twist_smoothing_steps", 2},
-      {"twist_measurement.max_twist_queue_size", 2},
+      {"twist_measurement.max_twist_queue_size", 7},
       {"twist_measurement.twist_gate_dist", 46.1},
       {"process_noise.proc_stddev_vx_c", 10.0},
       {"process_noise.proc_stddev_wz_c", 5.0},

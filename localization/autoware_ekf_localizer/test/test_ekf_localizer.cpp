@@ -61,7 +61,7 @@ HyperParameters make_params()
   params.twist_additional_delay = 0.0;
   params.twist_gate_dist = 10000.0;
   params.twist_smoothing_steps = 2;
-  params.max_twist_queue_size = 5;
+  params.max_twist_queue_size = 7;
   params.proc_stddev_vx_c = 10.0;
   params.proc_stddev_wz_c = 5.0;
   params.proc_stddev_yaw_c = 0.005;
@@ -424,6 +424,47 @@ TEST(TestEKFLocalizer, UpdateStepAsyncWarningPropagation)
 
   // Expects flood warning was successfully packaged into struct
   ASSERT_FALSE(result.warnings.empty());
+}
+
+TEST(TestEKFLocalizer, UpdateStepKeepsTwistsWhenTickIsLate)
+{
+  using TwistWithCov = geometry_msgs::msg::TwistWithCovarianceStamped;
+
+  // Arrange: 100 Hz twists and a 50 Hz EKF, i.e. 2 twists per tick
+  const auto params = make_params();
+  auto ekf_localizer = make_ekf_localizer(params);
+  const auto twist_period = rclcpp::Duration::from_seconds(0.01);
+
+  rclcpp::Time t_curr(100, 0, RCL_ROS_TIME);
+  ekf_localizer->initialize(make_pose(0.0, 0.0, 0.0, "map", t_curr), identity_transform());
+  ekf_localizer->activate(true);
+
+  const auto push_twists_and_tick = [&](const int n_twists) {
+    for (int i = 0; i < n_twists; ++i) {
+      t_curr = t_curr + twist_period;
+      ekf_localizer->push_twist(
+        std::make_shared<TwistWithCov>(make_twist(1.0, 0.0, "base_link", t_curr)));
+    }
+    return ekf_localizer->update_step(t_curr);
+  };
+
+  push_twists_and_tick(2);
+  const auto result_on_time = push_twists_and_tick(2);
+  ASSERT_EQ(result_on_time.twist_diag_info.queue_size, 4u);  // precondition: steady state
+
+  // Act: the tick is late by one period (2 more twists), and jitter brings 1 twist forward
+  const auto result_late = push_twists_and_tick(5);
+
+  // Assert: the queue is exactly full, and neither queue drops a twist
+  EXPECT_EQ(result_late.twist_diag_info.queue_size, params.max_twist_queue_size);
+  const auto result_next = push_twists_and_tick(1);
+  EXPECT_EQ(
+    result_next.twist_diag_info.queue_size, 6u);  // the 5 twists of the late tick are reused
+  for (const auto & result : {result_late, result_next}) {
+    for (const auto & warning : result.warnings) {
+      EXPECT_EQ(warning.text.find("queue"), std::string::npos) << warning.text;
+    }
+  }
 }
 
 TEST(TestEKFLocalizer, UpdateStepDeterministicKinematics)
