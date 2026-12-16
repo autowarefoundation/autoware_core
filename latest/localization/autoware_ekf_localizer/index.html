@@ -8488,7 +8488,7 @@
 <tr>
 <td>max_<wbr>pose_<wbr>queue_<wbr>size</wbr></wbr></wbr></td>
 <td>integer</td>
-<td>Maximum size of the pose queue, if multiple measurements arrive within one ekf_dt, this limits must be adjusted.</td>
+<td>Maximum size of the pose queue. Each pose is used in pose_smoothing_steps consecutive EKF ticks, so set it to at least ceil(pose_smoothing_steps * pose_rate / predict_frequency) + margin, where pose_rate is the total rate on the pose input and margin is at least 1 to absorb arrival jitter (ceil(pose_rate / predict_frequency) + 1 to also tolerate one skipped EKF tick). If it is too small, poses are dropped before being reused and are under-weighted.</td>
 <td>5</td>
 <td>N/A</td>
 </tr>
@@ -8530,8 +8530,8 @@
 <tr>
 <td>max_<wbr>twist_<wbr>queue_<wbr>size</wbr></wbr></wbr></td>
 <td>integer</td>
-<td>Maximum size of the twist queue, if multiple measurements arrive within one ekf_dt, this limits must be adjusted.</td>
-<td>2</td>
+<td>Maximum size of the twist queue. Each twist is used in twist_smoothing_steps consecutive EKF ticks, so set it to at least ceil(twist_smoothing_steps * twist_rate / predict_frequency) + margin, where twist_rate is the total rate on the twist input and margin is at least 1 to absorb arrival jitter (ceil(twist_rate / predict_frequency) + 1 to also tolerate one skipped EKF tick). If it is too small, twists are dropped before being reused and are under-weighted.</td>
+<td>5</td>
 <td>N/A</td>
 </tr>
 <tr>

@@ -8022,7 +8022,9 @@
 <p>After confirming normal operation, ensure that the test target node does not crash when given exceptional input. To do this, provide exceptional input from the test_node and confirm that the node does not crash.</p>
 <p>(WIP)</p>
 <h2 id="usage">Usage<a class="headerlink" href="#usage" title="Permanent link">#</a></h2>
-<div class="highlight"><pre><span></span><code><span class="n">TEST</span><span class="p">(</span><span class="n">PlanningModuleInterfaceTest</span><span class="p">,</span><span class="w"> </span><span class="n">NodeTestWithExceptionTrajectory</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;autoware_utils_system/get_package_share_path.hpp&gt;</span>
+
+<span class="n">TEST</span><span class="p">(</span><span class="n">PlanningModuleInterfaceTest</span><span class="p">,</span><span class="w"> </span><span class="n">NodeTestWithExceptionTrajectory</span><span class="p">)</span>
 <span class="p">{</span>
 <span class="w">  </span><span class="n">rclcpp</span><span class="o">::</span><span class="n">init</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="nb">nullptr</span><span class="p">);</span>
 
@@ -8031,15 +8033,15 @@
 
 <span class="w">  </span><span class="c1">// get package directories for necessary configuration files</span>
 <span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">autoware_test_utils_dir</span><span class="w"> </span><span class="o">=</span>
-<span class="w">    </span><span class="n">ament_index_cpp</span><span class="o">::</span><span class="n">get_package_share_directory</span><span class="p">(</span><span class="s">"autoware_test_utils"</span><span class="p">);</span>
+<span class="w">    </span><span class="n">autoware_utils_system</span><span class="o">::</span><span class="n">get_package_share_path</span><span class="p">(</span><span class="s">"autoware_test_utils"</span><span class="p">).</span><span class="n">string</span><span class="p">();</span>
 <span class="w">  </span><span class="k">const</span><span class="w"> </span><span class="k">auto</span><span class="w"> </span><span class="n">target_node_dir</span><span class="w"> </span><span class="o">=</span>
-<span class="w">    </span><span class="n">ament_index_cpp</span><span class="o">::</span><span class="n">get_package_share_directory</span><span class="p">(</span><span class="s">"target_node"</span><span class="p">);</span>
+<span class="w">    </span><span class="n">autoware_utils_system</span><span class="o">::</span><span class="n">get_package_share_path</span><span class="p">(</span><span class="s">"target_node"</span><span class="p">).</span><span class="n">string</span><span class="p">();</span>
 
 <span class="w">  </span><span class="c1">// set arguments to get the config file</span>
 <span class="w">  </span><span class="n">node_options</span><span class="p">.</span><span class="n">arguments</span><span class="p">(</span>
 <span class="w">    </span><span class="p">{</span><span class="s">"--ros-args"</span><span class="p">,</span><span class="w"> </span><span class="s">"--params-file"</span><span class="p">,</span>
 <span class="w">     </span><span class="n">autoware_test_utils_dir</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s">"/config/test_vehicle_info.param.yaml"</span><span class="p">,</span><span class="w"> </span><span class="s">"--params-file"</span><span class="p">,</span>
-<span class="w">     </span><span class="n">autoware_planning_validator_dir</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s">"/config/planning_validator.param.yaml"</span><span class="p">});</span>
+<span class="w">     </span><span class="n">target_node_dir</span><span class="w"> </span><span class="o">+</span><span class="w"> </span><span class="s">"/config/planning_validator.param.yaml"</span><span class="p">});</span>
 
 <span class="w">  </span><span class="c1">// instantiate the TargetNode with node_options</span>
 <span class="w">  </span><span class="k">auto</span><span class="w"> </span><span class="n">test_target_node</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">std</span><span class="o">::</span><span class="n">make_shared</span><span class="o">&lt;</span><span class="n">TargetNode</span><span class="o">&gt;</span><span class="p">(</span><span class="n">node_options</span><span class="p">);</span>
