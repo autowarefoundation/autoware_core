@@ -61,7 +61,7 @@ if(BUILD_TESTING)
     examples/example_route_manager.cpp
   )
 
-  find_package(ament_index_cpp REQUIRED)
+  find_package(autoware_utils_system REQUIRED)
   find_package(python_cmake_module REQUIRED)
   find_package(
     Python3
@@ -76,7 +76,7 @@ if(BUILD_TESTING)
     ament_auto_add_executable(${example_name}
       ${example_file}
     )
-    target_link_libraries(${example_name} ${ament_index_cpp_TARGETS})
+    target_link_libraries(${example_name} ${autoware_utils_system_TARGETS})
     target_link_libraries(${example_name}
       autoware_lanelet2_utils
       range-v3::range-v3

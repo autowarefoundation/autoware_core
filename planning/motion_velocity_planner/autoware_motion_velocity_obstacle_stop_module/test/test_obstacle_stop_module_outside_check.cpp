@@ -15,12 +15,13 @@
 #include "obstacle_stop_module.hpp"
 #include "test_utils.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <rclcpp/node_options.hpp>
 
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <string>
 #include <vector>
 
 using autoware::motion_velocity_planner::CommonParam;
@@ -45,8 +46,9 @@ public:
     rclcpp::NodeOptions options;
     options.arguments(
       {"--ros-args", "--params-file",
-       ament_index_cpp::get_package_share_directory(
-         "autoware_motion_velocity_obstacle_stop_module") +
+       autoware_utils_system::get_package_share_path(
+         "autoware_motion_velocity_obstacle_stop_module")
+           .string() +
          "/config/obstacle_stop.param.yaml"});
     node_ = std::make_shared<rclcpp::Node>("test_node", options);
 

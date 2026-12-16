@@ -18,19 +18,17 @@
 #include <autoware/lanelet2_utils/geometry.hpp>
 #include <autoware/trajectory/threshold.hpp>
 #include <autoware_utils_geometry/geometry.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <range/v3/all.hpp>
 
 #include <gtest/gtest.h>
 #include <lanelet2_core/geometry/Polygon.h>
 
-#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <memory>
 #include <string>
 #include <vector>
-
-namespace fs = std::filesystem;
 
 static constexpr auto inf = std::numeric_limits<double>::infinity();
 
@@ -59,8 +57,8 @@ protected:
     using autoware::experimental::lanelet2_utils::load_mgrs_coordinate_map;
     const auto map_rel_path = static_cast<std::string>(Parameter::dir) + "/" + "lanelet2_map.osm";
     const auto map_abs_path =
-      fs::path(ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
-      "sample_map" / map_rel_path;
+      autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") / "sample_map" /
+      map_rel_path;
     std::cout << "Load map from " << map_abs_path << std::endl;
     const auto lanelet_map_ = load_mgrs_coordinate_map(map_abs_path);
     route_handler_ = std::make_shared<RouteHandler>(lanelet_map_);

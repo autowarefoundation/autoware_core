@@ -14,9 +14,9 @@
 
 #include "test_case.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/lanelet2_utils/conversion.hpp>
 #include <autoware/lanelet2_utils/route_manager.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <autoware_planning_msgs/msg/lanelet_primitive.hpp>
@@ -26,12 +26,10 @@
 #include <gtest/gtest.h>
 #include <lanelet2_core/LaneletMap.h>
 
-#include <filesystem>
 #include <string>
 #include <utility>
 #include <vector>
 
-namespace fs = std::filesystem;
 using autoware_planning_msgs::msg::LaneletRoute;
 
 static autoware_planning_msgs::msg::LaneletRoute create_route_msg(
@@ -62,9 +60,8 @@ protected:
   void SetUp() override
   {
     const auto test_case_path =
-      std::filesystem::path(
-        ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
-      "test_data" / "test_route_manager_001.yaml";
+      autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") / "test_data" /
+      "test_route_manager_001.yaml";
     const auto test_case_data = autoware::test_utils::load_test_case(test_case_path.string());
 
     lanelet::LaneletMapConstPtr lanelet_map =
@@ -482,9 +479,8 @@ protected:
   void SetUp() override
   {
     const auto test_case_path =
-      std::filesystem::path(
-        ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
-      "test_data" / "test_route_manager_002.yaml";
+      autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") / "test_data" /
+      "test_route_manager_002.yaml";
     const auto test_case_data = autoware::test_utils::load_test_case(test_case_path.string());
 
     lanelet::LaneletMapConstPtr lanelet_map =
@@ -747,9 +743,8 @@ protected:
   void SetUp() override
   {
     const auto test_case_path =
-      std::filesystem::path(
-        ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
-      "test_data" / "test_route_manager_003.yaml";
+      autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") / "test_data" /
+      "test_route_manager_003.yaml";
     const auto test_case_data = autoware::test_utils::load_test_case(test_case_path.string());
 
     lanelet::LaneletMapConstPtr lanelet_map =

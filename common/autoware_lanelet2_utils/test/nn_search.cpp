@@ -14,9 +14,9 @@
 
 #include "test_case.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/lanelet2_utils/conversion.hpp>
 #include <autoware/lanelet2_utils/nn_search.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <range/v3/all.hpp>
 #include <tf2/utils.hpp>
 
@@ -32,7 +32,6 @@
 
 #include <chrono>
 #include <cmath>
-#include <filesystem>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -45,9 +44,8 @@ protected:
   void SetUp() override
   {
     const auto test_case_path =
-      std::filesystem::path(
-        ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
-      "test_data" / "test_nn_search_001.yaml";
+      autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") / "test_data" /
+      "test_nn_search_001.yaml";
     const auto test_case_data = autoware::test_utils::load_test_case(test_case_path.string());
 
     lanelet_map_ptr_ = lanelet2_utils::load_mgrs_coordinate_map(test_case_data.map_abs_path);
@@ -361,9 +359,8 @@ protected:
   void SetUp() override
   {
     const auto test_case_path =
-      std::filesystem::path(
-        ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
-      "test_data" / "test_nn_search_002.yaml";
+      autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") / "test_data" /
+      "test_nn_search_002.yaml";
     const auto test_case_data = autoware::test_utils::load_test_case(test_case_path.string());
 
     lanelet_map_ptr_ = lanelet2_utils::load_mgrs_coordinate_map(test_case_data.map_abs_path);
@@ -524,9 +521,8 @@ protected:
   void SetUp() override
   {
     const auto test_case_path =
-      std::filesystem::path(
-        ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
-      "test_data" / "test_nn_search_003.yaml";
+      autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") / "test_data" /
+      "test_nn_search_003.yaml";
     const auto test_case_data = autoware::test_utils::load_test_case(test_case_path.string());
 
     lanelet_map_ptr_ = lanelet2_utils::load_mgrs_coordinate_map(test_case_data.map_abs_path);

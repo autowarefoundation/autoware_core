@@ -28,6 +28,7 @@ if(BUILD_TESTING)
   target_link_libraries(test_autoware_route_handler
     ${autoware_lanelet2_utils_TARGETS}
     ${autoware_test_utils_TARGETS}
+    ${autoware_utils_system_TARGETS}
     ${autoware_pyplot_TARGETS}
     fmt::fmt
     Python3::Python

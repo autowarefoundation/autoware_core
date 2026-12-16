@@ -124,10 +124,10 @@ examples/example_pchip_vs_cubic_spline.cpp
       ${example_file}
     )
     target_link_libraries(${example_name}
-      ${ament_index_cpp_TARGETS}
       ${autoware_motion_utils_TARGETS}
       ${autoware_pyplot_TARGETS}
       ${autoware_test_utils_TARGETS}
+      ${autoware_utils_system_TARGETS}
       Python3::Python
     )
   endforeach()

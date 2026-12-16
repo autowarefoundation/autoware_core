@@ -130,7 +130,7 @@ if(BUILD_TESTING)
     )
     target_link_libraries(standard_sequence_for_initial_pose_estimation ${PROJECT_NAME})
     target_link_libraries(standard_sequence_for_initial_pose_estimation
-      ${ament_index_cpp_TARGETS}
+      ${autoware_utils_system_TARGETS}
       ${rcl_yaml_param_parser_TARGETS}
     )
 
@@ -140,7 +140,7 @@ if(BUILD_TESTING)
     )
     target_link_libraries(once_initialize_at_out_of_map_then_initialize_correctly ${PROJECT_NAME})
     target_link_libraries(once_initialize_at_out_of_map_then_initialize_correctly
-      ${ament_index_cpp_TARGETS}
+      ${autoware_utils_system_TARGETS}
       ${rcl_yaml_param_parser_TARGETS}
     )
 
@@ -150,7 +150,7 @@ if(BUILD_TESTING)
     )
     target_link_libraries(particles_num_less_than_publish_num ${PROJECT_NAME})
     target_link_libraries(particles_num_less_than_publish_num
-      ${ament_index_cpp_TARGETS}
+      ${autoware_utils_system_TARGETS}
       ${rcl_yaml_param_parser_TARGETS}
     )
 
@@ -165,7 +165,7 @@ if(BUILD_TESTING)
     add_dependencies(test_ndt_scan_matcher_characteristics test_ndt_backend_initialize_throws)
     target_link_libraries(test_ndt_scan_matcher_characteristics ${PROJECT_NAME})
     target_link_libraries(test_ndt_scan_matcher_characteristics
-      ${ament_index_cpp_TARGETS}
+      ${autoware_utils_system_TARGETS}
       ${rcl_yaml_param_parser_TARGETS}
     )
   endif()

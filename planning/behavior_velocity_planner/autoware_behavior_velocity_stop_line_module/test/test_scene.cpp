@@ -14,8 +14,8 @@
 
 #include "../src/scene.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/behavior_velocity_planner_common/planner_data.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <rclcpp/node.hpp>
 
 #include <autoware_internal_planning_msgs/msg/path_point_with_lane_id.hpp>
@@ -24,6 +24,7 @@
 
 #include <memory>
 #include <optional>
+#include <string>
 #include <tuple>
 
 using autoware::behavior_velocity_planner::StopLineModule;
@@ -58,10 +59,11 @@ protected:
     rclcpp::NodeOptions options;
     options.arguments(
       {"--ros-args", "--params-file",
-       ament_index_cpp::get_package_share_directory("autoware_behavior_velocity_planner_common") +
+       autoware_utils_system::get_package_share_path("autoware_behavior_velocity_planner_common")
+           .string() +
          "/config/behavior_velocity_planner_common.param.yaml",
        "--params-file",
-       ament_index_cpp::get_package_share_directory("autoware_test_utils") +
+       autoware_utils_system::get_package_share_path("autoware_test_utils").string() +
          "/config/test_vehicle_info.param.yaml"});
     node_ = std::make_shared<rclcpp::Node>("test_node", options);
 
