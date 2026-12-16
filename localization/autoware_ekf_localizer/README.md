@@ -165,6 +165,8 @@ With several publishers, compute the right-hand side, including `margin`, for ea
 
 If the size is too small, measurements are dropped before being reused and are under-weighted, because their covariance is still multiplied by `smoothing_steps`.
 
+A size smaller than `*_smoothing_steps` limits only the staging queue, which holds the measurements received since the last EKF tick. The queue of measurements being reused always has room for at least `*_smoothing_steps` measurements.
+
 Examples with a single publisher and a 50 Hz EKF:
 
 | Input        | `smoothing_steps` | Size with margin 0 | Default | Margin of the default |
