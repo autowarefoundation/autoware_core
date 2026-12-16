@@ -41,6 +41,9 @@ if(BUILD_TESTING)
     )
     target_link_libraries(test_${PROJECT_NAME}_node ${PROJECT_NAME}_ros)
     target_include_directories(test_${PROJECT_NAME}_node PRIVATE src)
+    if(tf2_ros_VERSION VERSION_GREATER_EQUAL 0.45.0)
+      target_compile_definitions(test_${PROJECT_NAME}_node PRIVATE USE_TF2_NODE_INTERFACES)
+    endif()
     # Lets the test load the shipped parameter file from the source tree.
     target_compile_definitions(test_${PROJECT_NAME}_node
       PRIVATE GNSS_POSER_CONFIG_DIR="${CMAKE_CURRENT_SOURCE_DIR}/config"

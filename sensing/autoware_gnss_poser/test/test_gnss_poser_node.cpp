@@ -362,7 +362,11 @@ public:
   PeerNode()
   : rclcpp::Node("gnss_poser_integration_peer"),
     tf_buffer_(get_clock()),
+#ifdef USE_TF2_NODE_INTERFACES
+    tf_listener_(tf_buffer_, *this, /*spin_thread=*/false)
+#else
     tf_listener_(tf_buffer_, this, /*spin_thread=*/false)
+#endif
   {
     projector_pub_ = create_publisher<MapProjectorInfo>(
       "/map/map_projector_info", rclcpp::QoS{1}.transient_local());
