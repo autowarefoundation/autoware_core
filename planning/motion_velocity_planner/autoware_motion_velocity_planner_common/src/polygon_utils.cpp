@@ -16,6 +16,8 @@
 
 #include "autoware/motion_utils/trajectory/trajectory.hpp"
 
+#include <autoware/vehicle_info_utils/vehicle_kinematics.hpp>
+#include <autoware/vehicle_kinematics/ackermann.hpp>
 #include <autoware_utils_geometry/boost_polygon_utils.hpp>
 #include <autoware_utils_geometry/geometry.hpp>
 
@@ -301,10 +303,11 @@ std::vector<double> calc_front_outer_wheel_off_tracking(
     });
   }
 
+  const auto kinematics_params = autoware::vehicle_kinematics::from_vehicle_info(vehicle_info);
   std::vector<double> front_outer_wheel_off_track(curvature_vec.size(), 0.0);
   std::transform(
     curvature_vec.begin(), curvature_vec.end(), front_outer_wheel_off_track.begin(),
-    [&vehicle_info](double base_link_curvature) {
+    [&vehicle_info, &kinematics_params](double base_link_curvature) {
       // Calculate the curvature of the outer rear wheel's path from the curvature at the rear axle
       // center.
       const double base_link_outer_wheel_curvature =
@@ -314,7 +317,9 @@ std::vector<double> calc_front_outer_wheel_off_tracking(
       // The absolute value of this formula is equivalent to:
       // std::hypot(radius_front_outer_wheel, wheel_base) - radius_front_outer_wheel;
       return -1.0 * vehicle_info.wheel_base_m *
-             std::tan(0.5 * std::atan(base_link_outer_wheel_curvature * vehicle_info.wheel_base_m));
+             std::tan(
+               0.5 * autoware::vehicle_kinematics::steer_angle_from_curvature(
+                       kinematics_params, base_link_outer_wheel_curvature));
     });
 
   return front_outer_wheel_off_track;

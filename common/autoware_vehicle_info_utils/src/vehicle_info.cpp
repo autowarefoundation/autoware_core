@@ -14,6 +14,7 @@
 
 #include "autoware/vehicle_info_utils/vehicle_info.hpp"
 
+#include "autoware/vehicle_info_utils/vehicle_kinematics.hpp"
 #include "autoware_utils_geometry/geometry.hpp"
 
 #include <autoware_utils_geometry/boost_geometry.hpp>
@@ -163,8 +164,7 @@ VehicleInfo extendVehicleInfo(const VehicleInfo & input_vehicle_info, const doub
 
 double VehicleInfo::calcMaxCurvature() const
 {
-  const double radius = wheel_base_m / std::tan(max_steer_angle_rad);
-  return 1.0 / radius;
+  return vehicle_kinematics::max_curvature(vehicle_kinematics::from_vehicle_info(*this));
 }
 
 double VehicleInfo::calcCurvatureFromSteerAngle(const double steer_angle) const
@@ -177,18 +177,14 @@ double VehicleInfo::calcCurvatureFromSteerAngle(const double steer_angle) const
     return std::numeric_limits<double>::quiet_NaN();
   }
 
-  // radius = wheel_base_m / std::tan(steer_angle)
-  // curvature = 1.0 / radius;
-  // Merge formulas and eliminate variable "radius" to avoid division by zero operations.
-  return std::tan(steer_angle) / wheel_base_m;
+  return vehicle_kinematics::curvature_from_steer_angle(
+    vehicle_kinematics::from_vehicle_info(*this), steer_angle);
 }
 
 double VehicleInfo::calcSteerAngleFromCurvature(const double curvature) const
 {
-  // steer_angle = atan(wheel_base_m / radius) = atan(wheel_base_m * curvature)
-  // Use curvature directly to avoid division by zero, and use atan instead of atan2(wheel_base_m,
-  // radius) so that the result stays in (-pi/2, pi/2) and keeps the sign of curvature.
-  return std::atan(wheel_base_m * curvature);
+  return vehicle_kinematics::steer_angle_from_curvature(
+    vehicle_kinematics::from_vehicle_info(*this), curvature);
 }
 
 std::pair<double, double> VehicleInfo::calcMaxMinDimension() const
