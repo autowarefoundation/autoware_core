@@ -17,6 +17,15 @@ endif()
 find_package(autoware_cmake REQUIRED)
 autoware_package()
 
+# The examples are slow to compile, so they are built only on request, together with the tests:
+# pass -DBUILD_EXAMPLES=ON, or set the environment variable BUILD_EXAMPLES=1 as the CI does.
+if("$ENV{BUILD_EXAMPLES}" STREQUAL "1")
+  set(build_examples_default ON)
+else()
+  set(build_examples_default OFF)
+endif()
+option(BUILD_EXAMPLES "Build the examples (requires BUILD_TESTING)" ${build_examples_default})
+
 set(fmt_TARGETS fmt::fmt)
 
 ament_auto_add_library(${PROJECT_NAME} SHARED
@@ -96,42 +105,43 @@ if(BUILD_TESTING)
     PUBLIC PLOT
   )
 
-  set(example_files
-    examples/example_find_if.cpp
-    examples/example_find_intervals.cpp
-    examples/example_interpolator.cpp
-examples/example_pchip_vs_cubic_spline.cpp
-    examples/example_path_point.cpp
-    examples/example_point.cpp
-    examples/example_pose.cpp
-    examples/example_pretty_build.cpp
-    examples/example_readme.cpp
-    examples/example_reference_path.cpp
-    examples/example_shift.cpp
-    examples/example_self_intersecting.cpp
-    examples/example_lateral_metrics.cpp
-    examples/example_footprint.cpp
-    examples/example_crossed.cpp
-    examples/example_add_offset.cpp
-    examples/example_temporal_trajectory.cpp
-    examples/example_temporal_crop.cpp
-    examples/example_temporal_curvature.cpp
-  )
-
-  foreach(example_file ${example_files})
-    get_filename_component(example_name ${example_file} NAME_WE)
-    ament_auto_add_executable(${example_name}
-      ${example_file}
+  if(BUILD_EXAMPLES)
+    set(example_files
+      examples/example_find_if.cpp
+      examples/example_find_intervals.cpp
+      examples/example_interpolator.cpp
+      examples/example_pchip_vs_cubic_spline.cpp
+      examples/example_path_point.cpp
+      examples/example_point.cpp
+      examples/example_pose.cpp
+      examples/example_pretty_build.cpp
+      examples/example_readme.cpp
+      examples/example_reference_path.cpp
+      examples/example_shift.cpp
+      examples/example_self_intersecting.cpp
+      examples/example_lateral_metrics.cpp
+      examples/example_footprint.cpp
+      examples/example_crossed.cpp
+      examples/example_add_offset.cpp
+      examples/example_temporal_trajectory.cpp
+      examples/example_temporal_crop.cpp
+      examples/example_temporal_curvature.cpp
     )
-    target_link_libraries(${example_name}
-      ${autoware_motion_utils_TARGETS}
-      ${autoware_pyplot_TARGETS}
-      ${autoware_test_utils_TARGETS}
-      ${autoware_utils_system_TARGETS}
-      Python3::Python
-    )
-  endforeach()
 
+    foreach(example_file ${example_files})
+      get_filename_component(example_name ${example_file} NAME_WE)
+      ament_auto_add_executable(${example_name}
+        ${example_file}
+      )
+      target_link_libraries(${example_name}
+        ${autoware_motion_utils_TARGETS}
+        ${autoware_pyplot_TARGETS}
+        ${autoware_test_utils_TARGETS}
+        ${autoware_utils_system_TARGETS}
+        Python3::Python
+      )
+    endforeach()
+  endif()
 endif()
 
 autoware_ament_auto_package(EXPORT_LIBRARY_TARGETS INSTALL_TO_SHARE
