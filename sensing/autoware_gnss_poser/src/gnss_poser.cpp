@@ -29,6 +29,7 @@
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <numeric>
@@ -190,6 +191,14 @@ geometry_msgs::msg::Point get_average_position(
   return average_point;
 }
 
+std::array<double, 3> squared_rmse(
+  const autoware_sensing_msgs::msg::GnssInsOrientation & orientation)
+{
+  return {
+    std::pow(orientation.rmse_rotation_x, 2), std::pow(orientation.rmse_rotation_y, 2),
+    std::pow(orientation.rmse_rotation_z, 2)};
+}
+
 geometry_msgs::msg::Quaternion get_quaternion_by_position_difference(
   const geometry_msgs::msg::Point & point, const geometry_msgs::msg::Point & prev_point)
 {
@@ -212,12 +221,6 @@ GnssPoser::GnssPoser(
       "buff_epoch must be at least 1, got " + std::to_string(params.buff_epoch));
   }
   position_buffer_.set_capacity(params.buff_epoch);
-
-  // Stand-in until the first INS message arrives (not to publish zero value covariances).
-  const auto placeholder_rmse = static_cast<float>(covariance_defaults_.ins_placeholder_rmse);
-  ins_orientation_.rmse_rotation_x = placeholder_rmse;
-  ins_orientation_.rmse_rotation_y = placeholder_rmse;
-  ins_orientation_.rmse_rotation_z = placeholder_rmse;
 }
 
 void GnssPoser::set_projector_info(const autoware_map_msgs::msg::MapProjectorInfo & projector_info)
@@ -230,6 +233,7 @@ void GnssPoser::set_ins_orientation(
   const autoware_sensing_msgs::msg::GnssInsOrientation & orientation)
 {
   ins_orientation_ = orientation;
+  received_ins_orientation_ = true;
 }
 
 GnssPoser::Result GnssPoser::input_fix(const sensor_msgs::msg::NavSatFix & fix)
@@ -272,20 +276,45 @@ GnssPoser::Result GnssPoser::input_fix(const sensor_msgs::msg::NavSatFix & fix)
                                    : get_median_position(position_buffer_);
   }
 
-  // calc gnss antenna orientation
-  geometry_msgs::msg::Quaternion orientation;
-  if (params_.use_gnss_ins_orientation) {
-    orientation = ins_orientation_.orientation;
-  } else {
-    if (!has_prev_position_) {
-      prev_position_ = gnss_antenna_pose.position;
-      has_prev_position_ = true;
-    }
-    orientation = get_quaternion_by_position_difference(gnss_antenna_pose.position, prev_position_);
-    prev_position_ = gnss_antenna_pose.position;
-  }
+  // calc gnss antenna orientation and its roll, pitch and yaw variances. An unknown orientation is
+  // the identity (heading east) with the placeholder rmse, so that its variances are not zero.
+  geometry_msgs::msg::Quaternion & orientation = gnss_antenna_pose.orientation;
+  const double placeholder_variance = std::pow(covariance_defaults_.ins_placeholder_rmse, 2);
+  std::array<double, 3> rotation_variances = {
+    placeholder_variance, placeholder_variance, placeholder_variance};
+  switch (params_.orientation_source) {
+    case OrientationSource::Ins:
+      if (!received_ins_orientation_) {
+        return {Outcome::NoOrientation, make_gnss_fixed(fix.header.stamp, true)};
+      }
+      orientation = ins_orientation_.orientation;
+      rotation_variances = squared_rmse(ins_orientation_);
+      break;
 
-  gnss_antenna_pose.orientation = orientation;
+    case OrientationSource::InsOrNone:
+      if (received_ins_orientation_) {
+        orientation = ins_orientation_.orientation;
+        rotation_variances = squared_rmse(ins_orientation_);
+      } else {
+        orientation = tf2::toMsg(tf2::Quaternion::getIdentity());
+      }
+      break;
+
+    case OrientationSource::None:
+      orientation = tf2::toMsg(tf2::Quaternion::getIdentity());
+      break;
+
+    case OrientationSource::Motion:
+      if (!has_prev_position_) {
+        prev_position_ = gnss_antenna_pose.position;
+        has_prev_position_ = true;
+      }
+      orientation =
+        get_quaternion_by_position_difference(gnss_antenna_pose.position, prev_position_);
+      prev_position_ = gnss_antenna_pose.position;
+      rotation_variances = covariance_defaults_.motion_rotation_variances;
+      break;
+  }
 
   // get TF from gnss_antenna to base_link.
   const auto transform = lookup_antenna_to_base_link_(fix.header.frame_id);
@@ -304,15 +333,6 @@ GnssPoser::Result GnssPoser::input_fix(const sensor_msgs::msg::NavSatFix & fix)
   transform_unavailable_reported_ = false;
   transform_lookup_failed_reported_ = false;
   const geometry_msgs::msg::Transform antenna_to_base_link = transform.value();
-
-  std::array<double, 3> rotation_variances{};
-  if (params_.use_gnss_ins_orientation) {
-    rotation_variances[0] = std::pow(ins_orientation_.rmse_rotation_x, 2);
-    rotation_variances[1] = std::pow(ins_orientation_.rmse_rotation_y, 2);
-    rotation_variances[2] = std::pow(ins_orientation_.rmse_rotation_z, 2);
-  } else {
-    rotation_variances = covariance_defaults_.motion_rotation_variances;
-  }
 
   geometry_msgs::msg::PoseWithCovariance gnss_base_pose_with_covariance;
   gnss_base_pose_with_covariance.pose =
