@@ -149,6 +149,7 @@ jobs:
         uses: autowarefoundation/autoware-github-actions/colcon-build@v1
         env:
           ENABLE_AGNOCAST: ${{ inputs.enable-agnocast && '1' || '' }}
+          BUILD_EXAMPLES: "1"
         with:
           rosdistro: ${{ inputs.rosdistro }}
           cache-key-element: build-and-test-${{ inputs.cache-key-element }}${{ inputs.above && '-above' || '' }}${{ inputs.enable-agnocast && '-agnocast' || '' }}

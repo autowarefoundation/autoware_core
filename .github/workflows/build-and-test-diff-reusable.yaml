@@ -135,6 +135,7 @@ jobs:
         uses: autowarefoundation/autoware-github-actions/colcon-build@v1
         env:
           ENABLE_AGNOCAST: ${{ inputs.enable-agnocast && '1' || '' }}
+          BUILD_EXAMPLES: "1"
         with:
           rosdistro: ${{ inputs.rosdistro }}
           target-packages: ${{ steps.get-modified-packages.outputs.modified-packages }}
