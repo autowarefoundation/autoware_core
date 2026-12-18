@@ -151,6 +151,29 @@ Currently, the accuracy of covariance estimation itself is not very good, so it 
 | $10 ^ {-9}$        | 41.4                | 44.8                |
 | $10 ^ {-10}$       | 46.1                | 49.5                |
 
+### 4. Tune queue sizes
+
+Each measurement is used in `*_smoothing_steps` consecutive EKF ticks, so the queue holds every measurement received during the last `*_smoothing_steps` ticks. Set `max_pose_queue_size` and `max_twist_queue_size` as follows:
+
+`max_queue_size >= ceil(smoothing_steps * input_frequency / predict_frequency) + jitter + margin`
+
+- `input_frequency`: the frequency [Hz] of one publisher on the input topic
+- `jitter`: 1
+- `margin`: the room for late EKF ticks. A tick late by one period adds `ceil(input_frequency / predict_frequency)` measurements.
+
+With several publishers, compute the right-hand side, including `margin`, for each publisher with its own `input_frequency`, and add them up.
+
+If the size is too small, measurements are dropped before being reused and are under-weighted, because their covariance is still multiplied by `smoothing_steps`.
+
+A size smaller than `*_smoothing_steps` limits only the staging queue, which holds the measurements received since the last EKF tick. The queue of measurements being reused always has room for at least `*_smoothing_steps` measurements.
+
+Examples with a single publisher and a 50 Hz EKF:
+
+| Input        | `smoothing_steps` | Size with margin 0 | Default | Margin of the default |
+| ------------ | ----------------- | ------------------ | ------- | --------------------- |
+| 10 Hz pose   | 5                 | 1 + 1 = 2          | 5       | 3                     |
+| 100 Hz twist | 2                 | 4 + 1 = 5          | 7       | 2                     |
+
 ## Kalman Filter Model
 
 ### kinematics model in update function
