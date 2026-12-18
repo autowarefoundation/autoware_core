@@ -8140,6 +8140,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#4-tune-queue-sizes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Tune queue sizes
+      
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -8488,7 +8499,7 @@
 <tr>
 <td>max_<wbr>pose_<wbr>queue_<wbr>size</wbr></wbr></wbr></td>
 <td>integer</td>
-<td>Maximum size of the pose queue. Each pose is used in pose_smoothing_steps consecutive EKF ticks, so set it to at least ceil(pose_smoothing_steps * pose_rate / predict_frequency) + margin, where pose_rate is the total rate on the pose input and margin is at least 1 to absorb arrival jitter (ceil(pose_rate / predict_frequency) + 1 to also tolerate one skipped EKF tick). If it is too small, poses are dropped before being reused and are under-weighted.</td>
+<td>Maximum size of the pose queue. Set it to at least ceil(pose_smoothing_steps * input_frequency / predict_frequency) + jitter + margin. See 'Tune queue sizes' in README.md.</td>
 <td>5</td>
 <td>N/A</td>
 </tr>
@@ -8530,8 +8541,8 @@
 <tr>
 <td>max_<wbr>twist_<wbr>queue_<wbr>size</wbr></wbr></wbr></td>
 <td>integer</td>
-<td>Maximum size of the twist queue. Each twist is used in twist_smoothing_steps consecutive EKF ticks, so set it to at least ceil(twist_smoothing_steps * twist_rate / predict_frequency) + margin, where twist_rate is the total rate on the twist input and margin is at least 1 to absorb arrival jitter (ceil(twist_rate / predict_frequency) + 1 to also tolerate one skipped EKF tick). If it is too small, twists are dropped before being reused and are under-weighted.</td>
-<td>5</td>
+<td>Maximum size of the twist queue. Set it to at least ceil(twist_smoothing_steps * input_frequency / predict_frequency) + jitter + margin. See 'Tune queue sizes' in README.md.</td>
+<td>7</td>
 <td>N/A</td>
 </tr>
 <tr>
@@ -8805,6 +8816,45 @@ Increasing the number will improve the smoothness of the estimation, but may hav
 <td><span class="arithmatex">\(10 ^ {-10}\)</span></td>
 <td>46.1</td>
 <td>49.5</td>
+</tr>
+</tbody>
+</table>
+<h3 id="4-tune-queue-sizes">4. Tune queue sizes<a class="headerlink" href="#4-tune-queue-sizes" title="Permanent link">#</a></h3>
+<p>Each measurement is used in <code>*_smoothing_steps</code> consecutive EKF ticks, so the queue holds every measurement received during the last <code>*_smoothing_steps</code> ticks. Set <code>max_pose_queue_size</code> and <code>max_twist_queue_size</code> as follows:</p>
+<p><code>max_queue_size &gt;= ceil(smoothing_steps * input_frequency / predict_frequency) + jitter + margin</code></p>
+<ul>
+<li><code>input_frequency</code>: the frequency [Hz] of one publisher on the input topic</li>
+<li><code>jitter</code>: 1</li>
+<li><code>margin</code>: the room for late EKF ticks. A tick late by one period adds <code>ceil(input_frequency / predict_frequency)</code> measurements.</li>
+</ul>
+<p>With several publishers, compute the right-hand side, including <code>margin</code>, for each publisher with its own <code>input_frequency</code>, and add them up.</p>
+<p>If the size is too small, measurements are dropped before being reused and are under-weighted, because their covariance is still multiplied by <code>smoothing_steps</code>.</p>
+<p>A size smaller than <code>*_smoothing_steps</code> limits only the staging queue, which holds the measurements received since the last EKF tick. The queue of measurements being reused always has room for at least <code>*_smoothing_steps</code> measurements.</p>
+<p>Examples with a single publisher and a 50 Hz EKF:</p>
+<table>
+<thead>
+<tr>
+<th>Input</th>
+<th><code>smoothing_steps</code></th>
+<th>Size with margin 0</th>
+<th>Default</th>
+<th>Margin of the default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10 Hz pose</td>
+<td>5</td>
+<td>1 + 1 = 2</td>
+<td>5</td>
+<td>3</td>
+</tr>
+<tr>
+<td>100 Hz twist</td>
+<td>2</td>
+<td>4 + 1 = 5</td>
+<td>7</td>
+<td>2</td>
 </tr>
 </tbody>
 </table>
