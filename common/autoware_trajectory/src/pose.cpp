@@ -24,7 +24,7 @@
 #include <tf2/LinearMath/Vector3.hpp>
 #include <tf2/utils.hpp>
 
-#include <tf2_geometry_msgs/tf2_geometry_msgs/tf2_geometry_msgs.hpp>
+#include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 #include <cassert>
 #include <cmath>
@@ -92,12 +92,13 @@ interpolator::InterpolationResult Trajectory<PointType>::build(
     return tl::unexpected(
       interpolator::InterpolationFailure{"failed to interpolate Pose::points"} + result.error());
   }
-  if (const auto result = detail::build_with_fallback(
-        orientation_interpolator_, bases_, orientations,
-        [] {
-          return std::make_shared<interpolator::NearestNeighbor<geometry_msgs::msg::Quaternion>>();
-        });
-      !result) {
+  if (
+    const auto result = detail::build_with_fallback(
+      orientation_interpolator_, bases_, orientations,
+      [] {
+        return std::make_shared<interpolator::NearestNeighbor<geometry_msgs::msg::Quaternion>>();
+      });
+    !result) {
     return tl::unexpected(
       interpolator::InterpolationFailure{"failed to interpolate Pose::orientation"} +
       result.error());

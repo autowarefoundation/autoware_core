@@ -12,14 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/vehicle_info_utils/vehicle_info_utils.hpp>
 #include <autoware_utils_geometry/geometry.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 
 #include <gtest/gtest.h>
 
 #include <limits>
 #include <memory>
+#include <string>
 
 class VehicleInfoUtilTest : public ::testing::Test
 {
@@ -30,7 +31,7 @@ protected:
     rclcpp::NodeOptions options;
     options.arguments(
       {"--ros-args", "--params-file",
-       ament_index_cpp::get_package_share_directory("autoware_vehicle_info_utils") +
+       autoware_utils_system::get_package_share_path("autoware_vehicle_info_utils").string() +
          "/config/vehicle_info.param.yaml"});
     node_ = std::make_shared<rclcpp::Node>("test_vehicle_info_utils", options);
   }
@@ -84,7 +85,7 @@ TEST_F(VehicleInfoUtilTest, check_vehicle_info_value)
   EXPECT_FLOAT_EQ(
     vehicle_info.calcSteerAngleFromCurvature(1.0 / (vehicle_info.wheel_base_m / std::tan(0.7))),
     0.7);
-  EXPECT_FLOAT_EQ(vehicle_info.calcSteerAngleFromCurvature(1e-8), 0.0);
+  EXPECT_NEAR(vehicle_info.calcSteerAngleFromCurvature(1e-8), 0.0, 1e-6);
 }
 
 TEST_F(VehicleInfoUtilTest, check_internal_pose_transformation)

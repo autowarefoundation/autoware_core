@@ -14,8 +14,8 @@
 
 #include "simple_pure_pursuit_node.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware_test_utils/autoware_test_utils.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <rclcpp/executors.hpp>
 #include <rclcpp/rclcpp.hpp>
 
@@ -123,9 +123,9 @@ rclcpp::NodeOptions make_node_options(
   const std::vector<std::pair<std::string, rclcpp::ParameterValue>> & overrides = {})
 {
   const auto autoware_test_utils_dir =
-    ament_index_cpp::get_package_share_directory("autoware_test_utils");
+    autoware_utils_system::get_package_share_path("autoware_test_utils").string();
   const auto autoware_simple_pure_pursuit_dir =
-    ament_index_cpp::get_package_share_directory("autoware_simple_pure_pursuit");
+    autoware_utils_system::get_package_share_path("autoware_simple_pure_pursuit").string();
 
   auto node_options = rclcpp::NodeOptions{};
   autoware::test_utils::updateNodeOptions(
