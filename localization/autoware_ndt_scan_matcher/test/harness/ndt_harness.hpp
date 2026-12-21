@@ -20,8 +20,8 @@
 #include "stub_map_loader.hpp"
 #include "topic_capture.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/ndt_scan_matcher/ndt_scan_matcher_core.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <tf2_ros/static_transform_broadcaster.hpp>
 
@@ -32,6 +32,7 @@
 
 #include <rcl_yaml_param_parser/parser.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -116,8 +117,11 @@ public:
   using Record = DiagnosticsCapture::Record;
 
   /// @param overrides Appended *after* the shipped yaml. `NodeOptions::parameter_overrides()`
-  /// is applied in vector order into a map, so the last write wins and these take effect.
-  explicit NdtHarness(std::vector<rclcpp::Parameter> overrides = {})
+  /// is applied in vector order into a map, so the last write wins and these take effect. An
+  /// override without a value removes that parameter of the yaml.
+  /// @param with_map_loader False leaves `pcd_loader_service` unserved, for the loader-absent
+  /// case; everything else is unchanged.
+  explicit NdtHarness(std::vector<rclcpp::Parameter> overrides = {}, bool with_map_loader = true)
   : overrides_(std::move(overrides))
   {
     node_ = std::make_shared<autoware::ndt_scan_matcher::NDTScanMatcher>(build_node_options());
@@ -127,6 +131,11 @@ public:
 
     initial_pose_pub_ = observer_->create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(
       "/ekf_pose_with_covariance", 10);
+    // Created unconditionally; the node only subscribes when `ndt.regularization.enable` is true,
+    // so `publish_regularization_pose` waits for that subscription rather than assuming it.
+    regularization_pose_pub_ =
+      observer_->create_publisher<geometry_msgs::msg::PoseWithCovarianceStamped>(
+        "/regularization_pose_with_covariance", 10);
     // Reliable publisher into the node's best-effort `SensorDataQoS` subscription: a compatible
     // match that maximizes the chance of delivery. Drops are still possible, which is why
     // `drive_one_scan` retries on a fresh time window.
@@ -146,11 +155,13 @@ public:
     node_thread_ = std::thread([this] { node_executor_->spin(); });
     wait_until_spinning(*node_executor_);
 
-    map_loader_ = std::make_shared<StubMapLoader>();
-    loader_executor_ = std::make_unique<rclcpp::executors::SingleThreadedExecutor>();
-    loader_executor_->add_node(map_loader_);
-    loader_thread_ = std::thread([this] { loader_executor_->spin(); });
-    wait_until_spinning(*loader_executor_);
+    if (with_map_loader) {
+      map_loader_ = std::make_shared<StubMapLoader>();
+      loader_executor_ = std::make_unique<rclcpp::executors::SingleThreadedExecutor>();
+      loader_executor_->add_node(map_loader_);
+      loader_thread_ = std::thread([this] { loader_executor_->spin(); });
+      wait_until_spinning(*loader_executor_);
+    }
   }
 
   ~NdtHarness()
@@ -158,6 +169,7 @@ public:
     // The node stops before the loader: its map-update timer can be inside `update_ndt` waiting on
     // `pcd_loader_service`, and `cancel()` only returns once that callback finishes, so the wait
     // needs the loader still running to complete.
+    wait_for_timer_tick_to_finish();
     if (node_executor_) {
       node_executor_->cancel();
     }
@@ -187,6 +199,12 @@ public:
   // ---------------------------------------------------------------- accessors
 
   [[nodiscard]] DiagnosticsCapture & diag() const { return *diagnostics_; }
+
+  /// @brief The stub answering `pcd_loader_service`, or nullptr when built without one.
+  ///
+  /// It is a spy: `calls()` is this binary's only view of what the node asked the loader for, as
+  /// opposed to what it did with the answer.
+  [[nodiscard]] StubMapLoader * map_loader() const { return map_loader_.get(); }
 
   /// @brief Starts recording a topic.
   ///
@@ -386,6 +404,22 @@ public:
     initial_pose_pub_->publish(pose);
   }
 
+  /// @brief Publish one regularization pose and wait until the node has reported receiving it.
+  ///
+  /// Waits for the subscription first: the node creates it only under
+  /// `ndt.regularization.enable`, and publishing into no subscriber loses the message silently.
+  bool publish_regularization_pose(
+    const geometry_msgs::msg::PoseWithCovarianceStamped & pose,
+    const std::chrono::nanoseconds timeout = 10s)
+  {
+    if (!wait_until(
+          [&] { return regularization_pose_pub_->get_subscription_count() >= 1; }, timeout)) {
+      return false;
+    }
+    regularization_pose_pub_->publish(pose);
+    return wait_for_diag_stamp(regularization_pose_status, pose.header.stamp, timeout).has_value();
+  }
+
   void publish_scan(const sensor_msgs::msg::PointCloud2 & cloud) { scan_pub_->publish(cloud); }
 
   /// @brief Wait until the node's subscriptions have matched our publishers.
@@ -473,6 +507,34 @@ private:
     }
   }
 
+  /// @brief Block until the map-update timer is between ticks, so teardown cannot cancel mid-call.
+  ///
+  /// A tick that queries the loader blocks in `get_differential_point_cloud_map` until the response
+  /// arrives, and the only thing that can deliver that response is the node's own executor. So
+  /// `cancel()` landing inside such a tick is unrecoverable: the loop there exits on
+  /// `rclcpp::ok()`, which this suite never clears, the timer thread waits forever, and the
+  /// `join()` below never returns. ctest kills the whole binary at its timeout with no output at
+  /// all -- that is how it shows up.
+  ///
+  /// `callback_timer` ends with `diagnostics_map_update_->publish(...)` on every path, so a fresh
+  /// `map_update_status` record means the tick is over and the next one is a whole period (1 s)
+  /// away. Bounded, because a harness whose node never ticks still has to tear down; losing the
+  /// wait costs nothing that was not already lost.
+  void wait_for_timer_tick_to_finish()
+  {
+    if (!observer_executor_ || !diagnostics_ || !node_executor_) {
+      return;
+    }
+    // A harness whose loader was never called cannot have a call in flight, and skipping the wait
+    // keeps the gate cases -- which tear down about 20 ms after building, long before the first
+    // tick -- as fast as they were.
+    if (!map_loader_ || map_loader_->call_count() == 0U) {
+      return;
+    }
+    const size_t ticks_before = diagnostics_->count(map_update_status);
+    wait_until([&] { return diagnostics_->count(map_update_status) > ticks_before; }, 3s);
+  }
+
   /// @brief Process observer-side work that is currently ready.
   void pump() { observer_executor_->spin_some(5ms); }
 
@@ -483,7 +545,7 @@ private:
   [[nodiscard]] rclcpp::NodeOptions build_node_options() const
   {
     const std::string yaml_path =
-      ament_index_cpp::get_package_share_directory("autoware_ndt_scan_matcher") +
+      autoware_utils_system::get_package_share_path("autoware_ndt_scan_matcher").string() +
       "/config/ndt_scan_matcher.param.yaml";
 
     rcl_params_t * params_st = rcl_yaml_node_struct_init(rcl_get_default_allocator());
@@ -500,8 +562,18 @@ private:
         node_options.parameter_overrides().push_back(parameter);
       }
     }
+    auto & parameters = node_options.parameter_overrides();
     for (const auto & parameter : overrides_) {
-      node_options.parameter_overrides().push_back(parameter);
+      if (parameter.get_type() == rclcpp::ParameterType::PARAMETER_NOT_SET) {
+        // An override without a value removes the parameter, as if the yaml did not have it.
+        parameters.erase(
+          std::remove_if(
+            parameters.begin(), parameters.end(),
+            [&](const auto & other) { return other.get_name() == parameter.get_name(); }),
+          parameters.end());
+      } else {
+        parameters.push_back(parameter);
+      }
     }
     return node_options;
   }
@@ -541,6 +613,8 @@ private:
   std::shared_ptr<tf2_ros::StaticTransformBroadcaster> static_tf_broadcaster_;
 
   rclcpp::Publisher<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr initial_pose_pub_;
+  rclcpp::Publisher<geometry_msgs::msg::PoseWithCovarianceStamped>::SharedPtr
+    regularization_pose_pub_;
   rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr scan_pub_;
   rclcpp::Client<std_srvs::srv::SetBool>::SharedPtr trigger_client_;
   rclcpp::Client<AlignService>::SharedPtr align_client_;

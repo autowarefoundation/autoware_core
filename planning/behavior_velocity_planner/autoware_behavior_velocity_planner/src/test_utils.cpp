@@ -14,9 +14,9 @@
 
 #include "autoware/behavior_velocity_planner/test_utils.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/planning_test_manager/autoware_planning_test_manager.hpp>
 #include <autoware_test_utils/autoware_test_utils.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 
 #include <memory>
 #include <string>
@@ -41,17 +41,18 @@ std::shared_ptr<BehaviorVelocityPlannerNode> generateNode(
   auto node_options = rclcpp::NodeOptions{};
 
   const auto autoware_test_utils_dir =
-    ament_index_cpp::get_package_share_directory("autoware_test_utils");
+    autoware_utils_system::get_package_share_path("autoware_test_utils").string();
   const auto behavior_velocity_planner_common_dir =
-    ament_index_cpp::get_package_share_directory("autoware_behavior_velocity_planner_common");
+    autoware_utils_system::get_package_share_path("autoware_behavior_velocity_planner_common")
+      .string();
   const auto behavior_velocity_planner_dir =
-    ament_index_cpp::get_package_share_directory("autoware_behavior_velocity_planner");
+    autoware_utils_system::get_package_share_path("autoware_behavior_velocity_planner").string();
   const auto velocity_smoother_dir =
-    ament_index_cpp::get_package_share_directory("autoware_velocity_smoother");
+    autoware_utils_system::get_package_share_path("autoware_velocity_smoother").string();
 
   const auto get_behavior_velocity_module_config = [](const std::string & module) {
     const auto package_name = "autoware_behavior_velocity_" + module + "_module";
-    const auto package_path = ament_index_cpp::get_package_share_directory(package_name);
+    const auto package_path = autoware_utils_system::get_package_share_path(package_name).string();
     return package_path + "/config/" + module + ".param.yaml";
   };
 

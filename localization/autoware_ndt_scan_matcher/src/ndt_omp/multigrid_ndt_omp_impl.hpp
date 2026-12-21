@@ -231,6 +231,9 @@ MultiGridNormalDistributionsTransform<
   gauss_d3_ = -log(gauss_c2);
   gauss_d1_ = -log(gauss_c1 + gauss_c2) - gauss_d3_;
   gauss_d2_ = -2 * log((-log(gauss_c1 * exp(-0.5) + gauss_c2) - gauss_d3_) / gauss_d1_);
+
+  // Set the search radius in advance, so we don't have to compute radius * radius multiple times
+  target_cells_.setSearchRadius(params_.resolution);
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -427,7 +430,7 @@ double MultiGridNormalDistributionsTransform<PointSource, PointTarget>::computeD
     std::vector<TargetGridLeafConstPtr> neighborhood;
 
     // Neighborhood search method other than kdtree is disabled in multigrid_ndt_omp
-    target_cells_.radiusSearch(x_trans_pt, params_.resolution, neighborhood);
+    target_cells_.radiusSearch(x_trans_pt, neighborhood);
 
     if (neighborhood.empty()) {
       continue;
@@ -750,7 +753,7 @@ void MultiGridNormalDistributionsTransform<PointSource, PointTarget>::computeHes
     std::vector<TargetGridLeafConstPtr> neighborhood;
 
     // Neighborhood search method other than kdtree is disabled in multigrid_ndt_omp
-    target_cells_.radiusSearch(x_trans_pt, params_.resolution, neighborhood);
+    target_cells_.radiusSearch(x_trans_pt, neighborhood);
 
     if (neighborhood.empty()) {
       continue;
@@ -1098,9 +1101,8 @@ double MultiGridNormalDistributionsTransform<PointSource, PointTarget>::computeS
 }
 
 template <typename PointSource, typename PointTarget>
-double
-MultiGridNormalDistributionsTransform<PointSource, PointTarget>::calculateTransformationProbability(
-  const PointCloudSource & trans_cloud) const
+double MultiGridNormalDistributionsTransform<PointSource, PointTarget>::
+  calculate_transformation_probability(const PointCloudSource & trans_cloud) const
 {
   double score = 0;
 
@@ -1116,7 +1118,7 @@ MultiGridNormalDistributionsTransform<PointSource, PointTarget>::calculateTransf
     std::vector<TargetGridLeafConstPtr> neighborhood;
 
     // Neighborhood search method other than kdtree is disabled in multigrid_ndt_omp
-    target_cells_.radiusSearch(x_trans_pt, params_.resolution, neighborhood);
+    target_cells_.radiusSearch(x_trans_pt, neighborhood);
 
     if (neighborhood.empty()) {
       continue;
@@ -1152,7 +1154,7 @@ MultiGridNormalDistributionsTransform<PointSource, PointTarget>::calculateTransf
 
 template <typename PointSource, typename PointTarget>
 double MultiGridNormalDistributionsTransform<PointSource, PointTarget>::
-  calculateNearestVoxelTransformationLikelihood(const PointCloudSource & trans_cloud) const
+  calculate_nearest_voxel_transformation_likelihood(const PointCloudSource & trans_cloud) const
 {
   double nearest_voxel_score = 0;
   size_t found_neighborhood_voxel_num = 0;
@@ -1175,7 +1177,7 @@ double MultiGridNormalDistributionsTransform<PointSource, PointTarget>::
     std::vector<TargetGridLeafConstPtr> neighborhood;
 
     // Neighborhood search method other than kdtree is disabled in multigrid_ndt_omp
-    target_cells_.radiusSearch(x_trans_pt, params_.resolution, neighborhood);
+    target_cells_.radiusSearch(x_trans_pt, neighborhood);
 
     if (neighborhood.empty()) {
       continue;
@@ -1219,7 +1221,7 @@ double MultiGridNormalDistributionsTransform<PointSource, PointTarget>::
 
 template <typename PointSource, typename PointTarget>
 pcl::PointCloud<pcl::PointXYZI> MultiGridNormalDistributionsTransform<PointSource, PointTarget>::
-  calculateNearestVoxelScoreEachPoint(const PointCloudSource & trans_cloud) const
+  calculate_nearest_voxel_score_each_point(const PointCloudSource & trans_cloud) const
 {
   // Thread-wise results
   std::vector<pcl::PointCloud<pcl::PointXYZI>> threads_pc(params_.num_threads);
@@ -1234,7 +1236,7 @@ pcl::PointCloud<pcl::PointXYZI> MultiGridNormalDistributionsTransform<PointSourc
     std::vector<TargetGridLeafConstPtr> neighborhood;
 
     // Neighborhood search method other than kdtree is disabled in multigrid_ndt_omp
-    target_cells_.radiusSearch(x_trans_pt, params_.resolution, neighborhood);
+    target_cells_.radiusSearch(x_trans_pt, neighborhood);
 
     if (neighborhood.empty()) {
       continue;
