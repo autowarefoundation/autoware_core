@@ -424,6 +424,118 @@ TEST(TestEKFLocalizer, UpdateStepAsyncWarningPropagation)
 
   // Expects flood warning was successfully packaged into struct
   ASSERT_FALSE(result.warnings.empty());
+  // The staging queue drops measurements that were never used, so it is a WARN at once
+  const auto staging_warning = std::find_if(
+    result.warnings.begin(), result.warnings.end(),
+    [](const CoreWarning & w) { return w.text.find("staging queue") != std::string::npos; });
+  ASSERT_NE(staging_warning, result.warnings.end());
+  EXPECT_EQ(staging_warning->level, CoreWarning::Level::WARN);
+}
+
+TEST(TestEKFLocalizer, UpdateStepWarnsWhenQueueOverflowsInManyRecentTicks)
+{
+  using TwistWithCov = geometry_msgs::msg::TwistWithCovarianceStamped;
+
+  // Arrange: max_twist_queue_size twists fill the staging queue without overflowing it. Each twist
+  // is used in 2 ticks, so 2 such ticks in a row overflow the main queue in the second one.
+  const auto params = make_params();
+  ASSERT_EQ(params.twist_smoothing_steps, 2u);
+  auto ekf_localizer = make_ekf_localizer(params);
+  const auto twist_period = rclcpp::Duration::from_seconds(0.01);
+
+  rclcpp::Time t_curr(100, 0, RCL_ROS_TIME);
+  ekf_localizer->initialize(make_pose(0.0, 0.0, 0.0, "map", t_curr), identity_transform());
+  ekf_localizer->activate(true);
+
+  const auto push_twists_and_tick = [&](const size_t n_twists) {
+    for (size_t i = 0; i < n_twists; ++i) {
+      t_curr = t_curr + twist_period;
+      ekf_localizer->push_twist(
+        std::make_shared<TwistWithCov>(make_twist(1.0, 0.0, "base_link", t_curr)));
+    }
+    return ekf_localizer->update_step(t_curr);
+  };
+  const auto twist_queue_warnings = [](const EKFUpdateResult & result) {
+    std::vector<CoreWarning> warnings;
+    for (const auto & warning : result.warnings) {
+      if (warning.text.find("queue") != std::string::npos) {
+        EXPECT_NE(warning.text.find("Twist queue size"), std::string::npos) << warning.text;
+        warnings.push_back(warning);
+      }
+    }
+    return warnings;
+  };
+  const size_t n = params.max_twist_queue_size;
+
+  // Act & Assert: the queue overflows in every third tick, never in consecutive ticks.
+  // It is an INFO up to queue_overflow_count_to_warn - 1 overflows, and a WARN from then on.
+  for (size_t count = 1; count <= queue_overflow_count_to_warn + 1; ++count) {
+    EXPECT_TRUE(twist_queue_warnings(push_twists_and_tick(n)).empty()) << "count " << count;
+    const auto result = push_twists_and_tick(n);
+    const auto warnings = twist_queue_warnings(result);
+    ASSERT_EQ(warnings.size(), 1u) << "count " << count;
+    const auto expected_level =
+      count < queue_overflow_count_to_warn ? CoreWarning::Level::INFO : CoreWarning::Level::WARN;
+    EXPECT_EQ(warnings.front().level, expected_level) << warnings.front().text;
+    EXPECT_EQ(result.twist_diag_info.queue_overflow_count, count);
+    EXPECT_TRUE(twist_queue_warnings(push_twists_and_tick(0)).empty()) << "count " << count;
+  }
+
+  // After queue_overflow_window ticks without overflow, the next overflow is an INFO again
+  EKFUpdateResult result;
+  for (size_t i = 1; i < queue_overflow_window; ++i) {
+    result = push_twists_and_tick(0);
+    EXPECT_TRUE(twist_queue_warnings(result).empty());
+  }
+  EXPECT_EQ(result.twist_diag_info.queue_overflow_count, 0u);
+  EXPECT_TRUE(twist_queue_warnings(push_twists_and_tick(n)).empty());
+  result = push_twists_and_tick(n);
+  const auto warnings = twist_queue_warnings(result);
+  ASSERT_EQ(warnings.size(), 1u);
+  EXPECT_EQ(warnings.front().level, CoreWarning::Level::INFO);
+  EXPECT_EQ(result.twist_diag_info.queue_overflow_count, 1u);
+}
+
+TEST(TestEKFLocalizer, UpdateStepWarnsWhenUndersizedQueueOverflowsIntermittently)
+{
+  using TwistWithCov = geometry_msgs::msg::TwistWithCovarianceStamped;
+
+  // Arrange: 60 Hz twists and a 50 Hz EKF bring 1 or 2 twists per tick, so each tick has 2 or 3
+  // twists to use, and a size of 2 overflows the queue in 2 of every 5 ticks
+  auto params = make_params();
+  params.max_twist_queue_size = 2;
+  ASSERT_EQ(params.twist_smoothing_steps, 2u);
+  auto ekf_localizer = make_ekf_localizer(params);
+
+  const rclcpp::Time t0(100, 0, RCL_ROS_TIME);
+  ekf_localizer->initialize(make_pose(0.0, 0.0, 0.0, "map", t0), identity_transform());
+  ekf_localizer->activate(true);
+
+  // Act
+  size_t n_twists = 0;
+  size_t n_info = 0;
+  size_t n_warn = 0;
+  for (size_t k = 1; k <= queue_overflow_window; ++k) {
+    const double t_tick = static_cast<double>(k) / params.ekf_rate;
+    for (; (static_cast<double>(n_twists) + 0.5) / 60.0 <= t_tick; ++n_twists) {
+      const auto t =
+        t0 + rclcpp::Duration::from_seconds((static_cast<double>(n_twists) + 0.5) / 60.0);
+      ekf_localizer->push_twist(
+        std::make_shared<TwistWithCov>(make_twist(1.0, 0.0, "base_link", t)));
+    }
+    const auto result = ekf_localizer->update_step(t0 + rclcpp::Duration::from_seconds(t_tick));
+    for (const auto & warning : result.warnings) {
+      EXPECT_EQ(warning.text.find("staging queue"), std::string::npos) << warning.text;
+      if (warning.text.find("Twist queue size") != std::string::npos) {
+        ++(warning.level == CoreWarning::Level::WARN ? n_warn : n_info);
+      }
+    }
+  }
+
+  // Assert: the queue never overflows in queue_overflow_count_to_warn consecutive ticks, but it
+  // is a WARN once it has overflowed in queue_overflow_count_to_warn ticks
+  EXPECT_EQ(n_info, queue_overflow_count_to_warn - 1);
+  EXPECT_GT(n_warn, 0u);
 }
 
 TEST(TestEKFLocalizer, UpdateStepKeepsTwistsWhenTickIsLate)
