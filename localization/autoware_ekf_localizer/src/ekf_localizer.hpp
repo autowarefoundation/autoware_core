@@ -68,11 +68,17 @@ Regarding `throttle_ms` :
 this `2000` milliseconds which is `2` seconds so these msgs won't spam the whole terminal.
 - When `throttle_ms` = `0`, usually it's a severe event, and the node will use `RCLCPP_WARN` to
 immediate put that warning into terminal, hence zero throttle.
+
+Regarding `level` :
+- `WARN` (default) is logged with `RCLCPP_WARN*`, `INFO` with `RCLCPP_INFO*`.
 */
 struct CoreWarning
 {
+  enum class Level { WARN, INFO };
+
   std::string text;
   uint32_t throttle_ms{0};
+  Level level{Level::WARN};
 };
 
 struct EKFUpdateResult
