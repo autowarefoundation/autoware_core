@@ -256,7 +256,7 @@ EKFUpdateResult EKFLocalizer::update_step(const rclcpp::Time & t_curr)
   }
   stop_watch_.tic();
 
-  predict_with_delay(ekf_dt_);
+  predict_with_delay(ekf_dt_, result.warnings);
 
   if (params_.show_debug_info) {
     result.debug_logs.push_back(
@@ -521,7 +521,7 @@ void EKFLocalizer::accumulate_delay_time(const double dt)
   }
 }
 
-void EKFLocalizer::predict_with_delay(const double dt)
+void EKFLocalizer::predict_with_delay(const double dt, std::vector<CoreWarning> & warnings_out)
 {
   const Vector6d x_curr = kalman_filter_.getLatestX();
 
@@ -532,7 +532,10 @@ void EKFLocalizer::predict_with_delay(const double dt)
   const Vector6d x_next = predict_next_state(x_curr, dt);
   const Matrix6d a = create_state_transition_matrix(x_curr, dt);
   const Matrix6d q = process_noise_covariance(proc_cov_yaw_d, proc_cov_vx_d, proc_cov_wz_d);
-  kalman_filter_.predictWithDelay(x_next, a, q);
+  if (!kalman_filter_.predictWithDelay(x_next, a, q)) {
+    warnings_out.push_back({"Kalman filter prediction failed.", 2000});
+    return;
+  }
   ekf_dt_ = dt;
 }
 
@@ -621,7 +624,10 @@ bool EKFLocalizer::measurement_update_pose(
   const Eigen::Matrix3d r =
     pose_measurement_covariance(pose.pose.covariance, params_.pose_smoothing_steps);
 
-  kalman_filter_.updateWithDelay(y, c, r, static_cast<int>(delay_step));
+  if (!kalman_filter_.updateWithDelay(y, c, r, static_cast<int>(delay_step))) {
+    warnings_out.push_back({"Kalman filter update failed. Ignore the measurement data.", 2000});
+    return false;
+  }
 
   // Update Simple 1D filter with considering change of roll, pitch and height (position z)
   // values due to measurement pose delay
@@ -751,7 +757,10 @@ bool EKFLocalizer::measurement_update_twist(
   const Eigen::Matrix2d r =
     twist_measurement_covariance(twist.twist.covariance, params_.twist_smoothing_steps);
 
-  kalman_filter_.updateWithDelay(y, c, r, static_cast<int>(delay_step));
+  if (!kalman_filter_.updateWithDelay(y, c, r, static_cast<int>(delay_step))) {
+    warnings_out.push_back({"Kalman filter update failed. Ignore the measurement data.", 2000});
+    return false;
+  }
 
   last_angular_velocity_ = tf2::Vector3(
     twist.twist.twist.angular.x, twist.twist.twist.angular.y, twist.twist.twist.angular.z);

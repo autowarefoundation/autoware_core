@@ -4,6 +4,16 @@ project(autoware_component_interface_specs)
 find_package(autoware_cmake REQUIRED)
 autoware_package()
 
+# ament_auto_add_library() has no INTERFACE option on Humble.
+add_library(${PROJECT_NAME} INTERFACE)
+target_include_directories(${PROJECT_NAME} INTERFACE
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+foreach(_dep ${${PROJECT_NAME}_FOUND_BUILD_DEPENDS})
+  target_link_libraries(${PROJECT_NAME} INTERFACE ${${_dep}_TARGETS})
+endforeach()
+list(APPEND ${PROJECT_NAME}_LIBRARIES ${PROJECT_NAME})
+
 if(BUILD_TESTING)
   # The manifest generator and the concepts test compile real C++20: the
   # `concept X = requires { ... }` syntax in concepts.hpp and tuple iteration. GCC ships
@@ -76,16 +86,21 @@ if(BUILD_TESTING)
   # which only asks for *at least* C++17 and would silently follow a raised global default.
   # Deliberately outside the C++20 guard above: this is the surface the RHEL-8 GCC 8.5
   # build farm job still exercises, so the domain headers stay compile-tested there.
-  ament_auto_add_gtest(gtest_${PROJECT_NAME}_cxx17
-    test/gtest_main.cpp
-    test/test_cxx17_compat.cpp
-  )
-  set_target_properties(gtest_${PROJECT_NAME}_cxx17 PROPERTIES
-    CXX_STANDARD 17
-    CXX_STANDARD_REQUIRED ON
-    CXX_EXTENSIONS OFF)
+  # ROS 2 Lyrical raises every rclcpp consumer to C++20 through this target, so no target can stay
+  # on C++17 there.
+  if(NOT TARGET ament_cmake_ros_core::ament_ros_cxx_standard)
+    ament_auto_add_gtest(gtest_${PROJECT_NAME}_cxx17
+      test/gtest_main.cpp
+      test/test_cxx17_compat.cpp
+    )
+    set_target_properties(gtest_${PROJECT_NAME}_cxx17 PROPERTIES
+      CXX_STANDARD 17
+      CXX_STANDARD_REQUIRED ON
+      CXX_EXTENSIONS OFF)
+  endif()
 endif()
 
 autoware_ament_auto_package(
   USE_SCOPED_HEADER_INSTALL_DIR
+  EXPORT_LIBRARY_TARGETS
 )

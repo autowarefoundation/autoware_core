@@ -43,6 +43,7 @@ endif()
 
 # NO_TARGET_LINK_LIBRARIES: the node does not use ndt_omp. Only the backend "ndt_omp" does.
 ament_auto_add_library(${PROJECT_NAME} SHARED NO_TARGET_LINK_LIBRARIES
+  src/hyper_parameters_loader.cpp
   src/map_update_module.cpp
   src/ndt_backend_loader.cpp
   src/ndt_omp/estimate_covariance.cpp
@@ -70,7 +71,10 @@ add_library(${PROJECT_NAME}_omp_backend SHARED
   src/omp_ndt_backend.cpp
 )
 target_link_libraries(${PROJECT_NAME}_omp_backend multigrid_ndt_omp ${PCL_LIBRARIES})
-ament_target_dependencies(${PROJECT_NAME}_omp_backend autoware_ndt_scan_matcher_common pluginlib)
+target_link_libraries(${PROJECT_NAME}_omp_backend
+  ${autoware_ndt_scan_matcher_common_TARGETS}
+  ${pluginlib_TARGETS}
+)
 install(TARGETS ${PROJECT_NAME}_omp_backend
   LIBRARY DESTINATION lib
 )
@@ -93,8 +97,10 @@ if(BUILD_TESTING)
     ${test_backend_prefix}/share/test_ndt_backend/test_ndt_backend_plugins.xml COPYONLY)
   foreach(variant constructor_throws initialize_throws other_abi)
     add_library(test_ndt_backend_${variant} MODULE test/test_ndt_backend.cpp)
-    ament_target_dependencies(test_ndt_backend_${variant}
-      autoware_ndt_scan_matcher_common pluginlib)
+    target_link_libraries(test_ndt_backend_${variant}
+      ${autoware_ndt_scan_matcher_common_TARGETS}
+      ${pluginlib_TARGETS}
+    )
     # $<1:...> keeps a multi-config generator from adding a directory for each configuration.
     set_target_properties(test_ndt_backend_${variant} PROPERTIES
       LIBRARY_OUTPUT_DIRECTORY $<1:${test_backend_prefix}/lib>)
@@ -105,8 +111,9 @@ if(BUILD_TESTING)
     TEST_NDT_BACKEND_INITIALIZE_THROWS)
   # The other heap allocator of Eigen. test_ndt_backend_loader skips its test in a build where
   # this definition does not change the allocator.
+  # PCL 1.15 warns about this allocator mismatch, which this variant creates on purpose.
   target_compile_definitions(test_ndt_backend_other_abi PRIVATE
-    EIGEN_MALLOC_ALREADY_ALIGNED=0)
+    EIGEN_MALLOC_ALREADY_ALIGNED=0 PCL_SILENCE_MALLOC_WARNING=1)
 
   if(NOT (DEFINED ENV{ENABLE_AGNOCAST} AND "$ENV{ENABLE_AGNOCAST}" STREQUAL "1"))
     add_launch_test(
@@ -122,24 +129,30 @@ if(BUILD_TESTING)
       TIMEOUT "300"
     )
     target_link_libraries(standard_sequence_for_initial_pose_estimation ${PROJECT_NAME})
-    ament_target_dependencies(standard_sequence_for_initial_pose_estimation
-      ament_index_cpp rcl_yaml_param_parser)
+    target_link_libraries(standard_sequence_for_initial_pose_estimation
+      ${autoware_utils_system_TARGETS}
+      ${rcl_yaml_param_parser_TARGETS}
+    )
 
     ament_add_ros_isolated_gtest(once_initialize_at_out_of_map_then_initialize_correctly
       test/test_cases/once_initialize_at_out_of_map_then_initialize_correctly.cpp
       TIMEOUT "300"
     )
     target_link_libraries(once_initialize_at_out_of_map_then_initialize_correctly ${PROJECT_NAME})
-    ament_target_dependencies(once_initialize_at_out_of_map_then_initialize_correctly
-      ament_index_cpp rcl_yaml_param_parser)
+    target_link_libraries(once_initialize_at_out_of_map_then_initialize_correctly
+      ${autoware_utils_system_TARGETS}
+      ${rcl_yaml_param_parser_TARGETS}
+    )
 
     ament_add_ros_isolated_gtest(particles_num_less_than_publish_num
       test/test_cases/particles_num_less_than_publish_num.cpp
       TIMEOUT "300"
     )
     target_link_libraries(particles_num_less_than_publish_num ${PROJECT_NAME})
-    ament_target_dependencies(particles_num_less_than_publish_num
-      ament_index_cpp rcl_yaml_param_parser)
+    target_link_libraries(particles_num_less_than_publish_num
+      ${autoware_utils_system_TARGETS}
+      ${rcl_yaml_param_parser_TARGETS}
+    )
 
     # Characterization tests: they pin the node's current observable behaviour through
     # `/diagnostics`, its output topics and its services, so that extracting the decision logic into
@@ -151,8 +164,10 @@ if(BUILD_TESTING)
     )
     add_dependencies(test_ndt_scan_matcher_characteristics test_ndt_backend_initialize_throws)
     target_link_libraries(test_ndt_scan_matcher_characteristics ${PROJECT_NAME})
-    ament_target_dependencies(test_ndt_scan_matcher_characteristics
-      ament_index_cpp rcl_yaml_param_parser)
+    target_link_libraries(test_ndt_scan_matcher_characteristics
+      ${autoware_utils_system_TARGETS}
+      ${rcl_yaml_param_parser_TARGETS}
+    )
   endif()
 
   # Fast, dependency-light unit tests for the pure covariance / oscillation math.

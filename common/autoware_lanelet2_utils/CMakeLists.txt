@@ -4,6 +4,15 @@ project(autoware_lanelet2_utils)
 find_package(autoware_cmake REQUIRED)
 autoware_package()
 
+# The examples are slow to compile, so they are built only on request, together with the tests:
+# pass -DBUILD_EXAMPLES=ON, or set the environment variable BUILD_EXAMPLES=1 as the CI does.
+if("$ENV{BUILD_EXAMPLES}" STREQUAL "1")
+  set(build_examples_default ON)
+else()
+  set(build_examples_default OFF)
+endif()
+option(BUILD_EXAMPLES "Build the examples (requires BUILD_TESTING)" ${build_examples_default})
+
 ament_auto_add_library(${PROJECT_NAME} SHARED
   src/kind.cpp
   src/topology.cpp
@@ -47,47 +56,48 @@ if(BUILD_TESTING)
   )
   endforeach()
 
-  # Examples
-  set(example_files
-    examples/example_geometry.cpp
-    examples/example_conversion.cpp
-    examples/example_kind.cpp
-    examples/example_hatched_road_markings.cpp
-    examples/example_topology.cpp
-    examples/example_intersection.cpp
-    examples/example_lane_sequence.cpp
-    examples/example_nn_search.cpp
-    examples/example_map_handler.cpp
-    examples/example_route_manager.cpp
-  )
+  if(BUILD_EXAMPLES)
+    set(example_files
+      examples/example_geometry.cpp
+      examples/example_conversion.cpp
+      examples/example_kind.cpp
+      examples/example_hatched_road_markings.cpp
+      examples/example_topology.cpp
+      examples/example_intersection.cpp
+      examples/example_lane_sequence.cpp
+      examples/example_nn_search.cpp
+      examples/example_map_handler.cpp
+      examples/example_route_manager.cpp
+    )
 
-  find_package(ament_index_cpp REQUIRED)
-  find_package(python_cmake_module REQUIRED)
-  find_package(
-    Python3
-    COMPONENTS Interpreter Development
-    REQUIRED)
-  find_package(range-v3 REQUIRED)
-  find_package(pybind11_vendor REQUIRED)
-  find_package(pybind11 REQUIRED)
-  find_package(yaml-cpp REQUIRED)
-  foreach(example_file ${example_files})
-    get_filename_component(example_name ${example_file} NAME_WE)
-    ament_auto_add_executable(${example_name}
-      ${example_file}
-    )
-    ament_target_dependencies(${example_name} ament_index_cpp)
-    target_link_libraries(${example_name}
-      autoware_lanelet2_utils
-      range-v3::range-v3
-      Python3::Python
-      pybind11::embed
-      yaml-cpp
-    )
-  endforeach()
+    find_package(autoware_utils_system REQUIRED)
+    find_package(python_cmake_module REQUIRED)
+    find_package(
+      Python3
+      COMPONENTS Interpreter Development
+      REQUIRED)
+    find_package(range-v3 REQUIRED)
+    find_package(pybind11_vendor REQUIRED)
+    find_package(pybind11 REQUIRED)
+    find_package(yaml-cpp REQUIRED)
+    foreach(example_file ${example_files})
+      get_filename_component(example_name ${example_file} NAME_WE)
+      ament_auto_add_executable(${example_name}
+        ${example_file}
+      )
+      target_link_libraries(${example_name} ${autoware_utils_system_TARGETS})
+      target_link_libraries(${example_name}
+        autoware_lanelet2_utils
+        range-v3::range-v3
+        Python3::Python
+        pybind11::embed
+        yaml-cpp
+      )
+    endforeach()
+  endif()
 endif()
 
-autoware_ament_auto_package(INSTALL_TO_SHARE
+autoware_ament_auto_package(EXPORT_LIBRARY_TARGETS INSTALL_TO_SHARE
   sample_map
   test_data
 )

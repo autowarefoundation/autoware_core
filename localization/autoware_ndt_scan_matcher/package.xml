@@ -32,6 +32,7 @@
   <depend>fmt</depend>
   <depend>geometry_msgs</depend>
   <depend>libboost-dev</depend>
+  <depend>libnanoflann-dev</depend>
   <depend>libpcl-all</depend>
   <depend>nav_msgs</depend>
   <depend>pcl_conversions</depend>
@@ -51,8 +52,8 @@
 
   <test_depend>ament_cmake_cppcheck</test_depend>
   <test_depend>ament_cmake_ros</test_depend>
-  <test_depend>ament_index_cpp</test_depend>
   <test_depend>ament_lint_auto</test_depend>
+  <test_depend>autoware_utils_system</test_depend>
   <test_depend>console_bridge_vendor</test_depend>
   <test_depend>launch_testing_ament_cmake</test_depend>
   <test_depend>rcl_yaml_param_parser</test_depend>

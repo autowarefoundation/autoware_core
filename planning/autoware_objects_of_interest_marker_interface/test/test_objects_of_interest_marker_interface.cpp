@@ -14,6 +14,7 @@
 
 #include "autoware/objects_of_interest_marker_interface/objects_of_interest_marker_interface.hpp"
 
+#include <rclcpp/executors/single_threaded_executor.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <autoware_perception_msgs/msg/shape.hpp>
@@ -81,9 +82,10 @@ TEST_F(ObjectsOfInterestMarkerInterfaceTest, PublishMarkerArrayPublishesMarkersT
   interface.insertObjectData(pose, shape, ColorName::GREEN);
 
   // Wait briefly for intra-process publisher-subscriber discovery
+  rclcpp::executors::SingleThreadedExecutor executor;
   rclcpp::WallRate discovery_rate(100);
   for (int i = 0; i < 20 && sub->get_publisher_count() == 0; ++i) {
-    rclcpp::spin_some(node);
+    executor.spin_node_some(node);
     discovery_rate.sleep();
   }
 
@@ -93,7 +95,7 @@ TEST_F(ObjectsOfInterestMarkerInterfaceTest, PublishMarkerArrayPublishesMarkersT
   // Spin to receive the published message
   rclcpp::WallRate spin_rate(100);
   for (int i = 0; i < 50 && !message_received; ++i) {
-    rclcpp::spin_some(node);
+    executor.spin_node_some(node);
     spin_rate.sleep();
   }
 
@@ -169,9 +171,10 @@ TEST_F(ObjectsOfInterestMarkerInterfaceTest, PublishMarkerArrayWithoutSubscriber
     });
 
   // Wait briefly for discovery
+  rclcpp::executors::SingleThreadedExecutor executor;
   rclcpp::WallRate discovery_rate(100);
   for (int i = 0; i < 20 && sub->get_publisher_count() == 0; ++i) {
-    rclcpp::spin_some(node);
+    executor.spin_node_some(node);
     discovery_rate.sleep();
   }
 
@@ -182,7 +185,7 @@ TEST_F(ObjectsOfInterestMarkerInterfaceTest, PublishMarkerArrayWithoutSubscriber
   // Spin to receive
   rclcpp::WallRate spin_rate(100);
   for (int i = 0; i < 50 && !message_received; ++i) {
-    rclcpp::spin_some(node);
+    executor.spin_node_some(node);
     spin_rate.sleep();
   }
 
@@ -221,9 +224,10 @@ TEST_F(
   interface.insertObjectDataWithCustomColor(pose, shape, custom_color);
 
   // Wait briefly for discovery
+  rclcpp::executors::SingleThreadedExecutor executor;
   rclcpp::WallRate discovery_rate(100);
   for (int i = 0; i < 20 && sub->get_publisher_count() == 0; ++i) {
-    rclcpp::spin_some(node);
+    executor.spin_node_some(node);
     discovery_rate.sleep();
   }
 
@@ -233,7 +237,7 @@ TEST_F(
   // Spin to receive
   rclcpp::WallRate spin_rate(100);
   for (int i = 0; i < 50 && !message_received; ++i) {
-    rclcpp::spin_some(node);
+    executor.spin_node_some(node);
     spin_rate.sleep();
   }
 

@@ -49,14 +49,14 @@ jobs:
   require-label:
     needs:
       - check_if_relevant_files_changed
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     uses: autowarefoundation/autoware-github-actions/.github/workflows/require-label.yaml@v1
     with:
       label: run:build-and-test-differential
       run-condition: ${{ needs.check_if_relevant_files_changed.outputs.run_required == 'true' }}
 
   build-and-test-diff-humble:
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     needs:
       - require-label
     uses: ./.github/workflows/build-and-test-diff-reusable.yaml
@@ -69,7 +69,7 @@ jobs:
       codecov-token: ${{ secrets.CODECOV_TOKEN }}
 
   build-and-test-diff-humble-above:
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     needs:
       - require-label
     uses: ./.github/workflows/build-and-test-diff-reusable.yaml
@@ -83,7 +83,7 @@ jobs:
       codecov-token: ${{ secrets.CODECOV_TOKEN }}
 
   build-and-test-diff-jazzy:
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     needs:
       - require-label
     uses: ./.github/workflows/build-and-test-diff-reusable.yaml
@@ -97,7 +97,7 @@ jobs:
       codecov-token: ${{ secrets.CODECOV_TOKEN }}
 
   build-and-test-diff-jazzy-agnocast:
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     needs:
       - require-label
     uses: ./.github/workflows/build-and-test-diff-reusable.yaml
@@ -111,7 +111,7 @@ jobs:
       codecov-token: ${{ secrets.CODECOV_TOKEN }}
 
   build-and-test-diff-jazzy-above:
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     needs:
       - require-label
     uses: ./.github/workflows/build-and-test-diff-reusable.yaml

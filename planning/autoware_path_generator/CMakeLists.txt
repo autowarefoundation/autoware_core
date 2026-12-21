@@ -3,6 +3,7 @@ project(autoware_path_generator)
 
 find_package(autoware_cmake REQUIRED)
 autoware_package()
+add_compile_options(-Wno-error=deprecated-declarations)
 
 generate_parameter_library(path_generator_parameters
   param/path_generator_parameters.yaml
@@ -14,10 +15,6 @@ ament_auto_add_library(${PROJECT_NAME} SHARED
 
 target_link_libraries(${PROJECT_NAME}
   path_generator_parameters
-)
-
-target_compile_options(${PROJECT_NAME} PUBLIC
-  -Wno-error=deprecated-declarations
 )
 
 rclcpp_components_register_node(${PROJECT_NAME}
@@ -44,7 +41,9 @@ if(BUILD_TESTING)
   )
 endif()
 
+list(APPEND ${PROJECT_NAME}_TARGETS path_generator_parameters)
 autoware_ament_auto_package(
+  EXPORT_LIBRARY_TARGETS
   INSTALL_TO_SHARE
     config
     test_route

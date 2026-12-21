@@ -33,7 +33,8 @@ if(BUILD_TESTING)
   set(fake_backend_definitions_align_16 EIGEN_MAX_STATIC_ALIGN_BYTES=16)
   set(fake_backend_definitions_align_32 EIGEN_MAX_STATIC_ALIGN_BYTES=32)
   set(fake_backend_definitions_align_64 EIGEN_MAX_STATIC_ALIGN_BYTES=64)
-  set(fake_backend_definitions_allocator_eigen EIGEN_MALLOC_ALREADY_ALIGNED=0)
+  # PCL 1.15 warns about this allocator mismatch, which this variant creates on purpose.
+  set(fake_backend_definitions_allocator_eigen EIGEN_MALLOC_ALREADY_ALIGNED=0 PCL_SILENCE_MALLOC_WARNING=1)
   set(fake_backend_definitions_allocator_std EIGEN_MALLOC_ALREADY_ALIGNED=1)
 
   ament_add_gtest(test_ndt_backend_abi

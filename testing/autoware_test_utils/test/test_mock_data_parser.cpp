@@ -15,8 +15,9 @@
 #include <gtest/gtest.h>
 
 // Assuming the parseRouteFile function is in 'RouteHandler.h'
-#include "ament_index_cpp/get_package_share_directory.hpp"
 #include "autoware_test_utils/mock_data_parser.hpp"
+
+#include <autoware_utils_system/get_package_share_path.hpp>
 
 #include <autoware_internal_planning_msgs/msg/path_with_lane_id.hpp>
 
@@ -797,7 +798,7 @@ TEST(ParseFunctions, CompleteYAMLTest)
 TEST(ParseFunction, CompleteFromFilename)
 {
   const auto autoware_test_utils_dir =
-    ament_index_cpp::get_package_share_directory("autoware_test_utils");
+    autoware_utils_system::get_package_share_path("autoware_test_utils").string();
   const auto parser_test_route =
     autoware_test_utils_dir + "/test_data/lanelet_route_parser_test.yaml";
 
@@ -844,7 +845,7 @@ TEST(ParseFunction, CompleteFromFilename)
 TEST(ParseFunction, ParsePathWithLaneID)
 {
   const auto autoware_test_utils_dir =
-    ament_index_cpp::get_package_share_directory("autoware_test_utils");
+    autoware_utils_system::get_package_share_path("autoware_test_utils").string();
   const auto parser_test_path =
     autoware_test_utils_dir + "/test_data/path_with_lane_id_parser_test.yaml";
 

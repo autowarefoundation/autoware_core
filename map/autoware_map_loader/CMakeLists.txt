@@ -16,15 +16,15 @@ ament_auto_add_library(pointcloud_map_loader_node SHARED
 )
 target_link_libraries(pointcloud_map_loader_node ${PCL_LIBRARIES})
 
-if(NOT TARGET yaml-cpp::yaml-cpp)
-  add_library(yaml-cpp::yaml-cpp INTERFACE IMPORTED)
-  set_property(
-    TARGET yaml-cpp::yaml-cpp
-    PROPERTY INTERFACE_LINK_LIBRARIES yaml-cpp
-  )
+# yaml-cpp 0.7 (Ubuntu 22.04) defines only yaml-cpp, 0.8 defines yaml-cpp::yaml-cpp. The exported
+# library must name the target that exists, because its consumers get it from find_package(yaml-cpp).
+if(TARGET yaml-cpp::yaml-cpp)
+  set(_yaml_cpp_target yaml-cpp::yaml-cpp)
+else()
+  set(_yaml_cpp_target yaml-cpp)
 endif()
 
-target_link_libraries(pointcloud_map_loader_node yaml-cpp::yaml-cpp fmt::fmt)
+target_link_libraries(pointcloud_map_loader_node ${_yaml_cpp_target} fmt::fmt)
 
 target_include_directories(pointcloud_map_loader_node
   SYSTEM PUBLIC
@@ -76,11 +76,11 @@ if(BUILD_TESTING)
     target_include_directories(${test_name} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
     target_link_libraries(${test_name} ${${PROJECT_NAME}_LIBRARIES})
     target_link_libraries(${test_name} yaml-cpp)
-    ament_target_dependencies(${test_name} ${${PROJECT_NAME}_FOUND_BUILD_DEPENDS} ament_index_cpp)
+    target_link_libraries(${test_name} ${autoware_utils_system_TARGETS})
   endfunction()
 
   find_package(ament_lint_auto REQUIRED)
-  find_package(ament_index_cpp REQUIRED)
+  find_package(autoware_utils_system REQUIRED)
   ament_lint_auto_find_test_dependencies()
   add_testcase(test/pointcloud_map_loader/test_cylinder_box_overlap.cpp)
   add_testcase(test/pointcloud_map_loader/test_replace_with_absolute_path.cpp)
@@ -107,6 +107,7 @@ install(PROGRAMS
 )
 
 autoware_ament_auto_package(
+  EXPORT_LIBRARY_TARGETS
   USE_SCOPED_HEADER_INSTALL_DIR
   INSTALL_TO_SHARE
   launch
