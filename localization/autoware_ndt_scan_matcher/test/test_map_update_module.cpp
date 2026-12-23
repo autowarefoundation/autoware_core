@@ -157,7 +157,7 @@ TEST_F(MapUpdateModuleTest, RequestsWithIdsOfLoadedCells)  // NOLINT
   ASSERT_TRUE(module.update_map(make_point(0.0, 0.0)).map_updated);
 
   // Act
-  module.update_map(make_point(10.0, 0.0));
+  [[maybe_unused]] const auto result = module.update_map(make_point(10.0, 0.0));
 
   // Assert
   EXPECT_EQ(cached_ids, std::vector<std::string>{"0"});
@@ -171,7 +171,7 @@ TEST_F(MapUpdateModuleTest, RemembersPositionOfLastUpdate)  // NOLINT
   MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
 
   // Act
-  module.update_map(make_point(3.0, 4.0));
+  [[maybe_unused]] const auto result = module.update_map(make_point(3.0, 4.0));
 
   // Assert
   ASSERT_TRUE(module.last_update_position().has_value());

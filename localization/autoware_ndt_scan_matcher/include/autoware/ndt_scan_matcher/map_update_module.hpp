@@ -39,7 +39,10 @@ bool out_of_map_range(
   const HyperParameters::DynamicMapLoading & dynamic_map_loading_parameters);
 
 // Decides when the map around the vehicle has to be reloaded and fetches the map cells for it.
-// It holds no NDT: the caller owns the NDT and applies the returned NdtUpdate to it.
+// It holds no NDT: the caller owns the NDT and must apply every returned NdtUpdate to it, in order,
+// before the next call. The module records the cell ids as loaded when it returns the update, so
+// a skipped update leaves the caller's NDT and the module out of sync: the missing cells are not
+// fetched again until the next rebuild.
 // Not thread-safe: the caller serializes the calls.
 class MapUpdateModule
 {
@@ -84,10 +87,12 @@ public:
     PcdLoaderFunction pcd_loader);
 
   // Updates the map only when the vehicle has moved far enough from the last update position.
-  UpdateResult update_map_if_moved(const geometry_msgs::msg::Point & position);
+  // The caller must apply the returned ndt_update (see the class comment).
+  [[nodiscard]] UpdateResult update_map_if_moved(const geometry_msgs::msg::Point & position);
 
   // Updates the map around the given position unconditionally.
-  UpdateResult update_map(const geometry_msgs::msg::Point & position);
+  // The caller must apply the returned ndt_update (see the class comment).
+  [[nodiscard]] UpdateResult update_map(const geometry_msgs::msg::Point & position);
 
   // The position the map was last updated around, whether the update succeeded or not.
   [[nodiscard]] const std::optional<geometry_msgs::msg::Point> & last_update_position() const
