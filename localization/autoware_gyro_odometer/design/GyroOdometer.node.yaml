@@ -30,22 +30,37 @@ publishers:
     message_type: geometry_msgs/msg/TwistStamped
     description: Estimated twist before the stationary suppression.
     remap_target: twist_raw
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: twist_with_covariance_raw
     message_type: geometry_msgs/msg/TwistWithCovarianceStamped
     description: Estimated twist with covariance before the stationary suppression.
     remap_target: twist_with_covariance_raw
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: twist
     message_type: geometry_msgs/msg/TwistStamped
     description: Estimated twist.
     remap_target: twist
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: twist_with_covariance
     message_type: geometry_msgs/msg/TwistWithCovarianceStamped
     description: Estimated twist with covariance.
     remap_target: twist_with_covariance
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: diagnostics
     message_type: diagnostic_msgs/msg/DiagnosticArray
     description: Input arrival, message timeout, queue size and IMU transform status.
     global: /diagnostics
+    qos:
+      reliability: reliable
+      durability: volatile
 
 # parameters
 param_files:

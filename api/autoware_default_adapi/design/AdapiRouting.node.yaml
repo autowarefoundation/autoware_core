@@ -37,10 +37,16 @@ publishers:
     message_type: autoware_adapi_v1_msgs/msg/RouteState
     description: Route state of the API.
     remap_target: /api/routing/state
+    qos:
+      reliability: reliable
+      durability: transient_local
   - name: route
     message_type: autoware_adapi_v1_msgs/msg/Route
     description: Route of the API.
     remap_target: /api/routing/route
+    qos:
+      reliability: reliable
+      durability: transient_local
 
 servers:
   - name: clear_route

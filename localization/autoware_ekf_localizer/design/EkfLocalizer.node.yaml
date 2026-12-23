@@ -34,34 +34,58 @@ publishers:
     message_type: nav_msgs/msg/Odometry
     description: Estimated odometry.
     remap_target: ekf_odom
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: pose
     message_type: geometry_msgs/msg/PoseStamped
     description: Estimated pose.
     remap_target: ekf_pose
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: pose_with_covariance
     message_type: geometry_msgs/msg/PoseWithCovarianceStamped
     description: Estimated pose with covariance.
     remap_target: ekf_pose_with_covariance
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: biased_pose
     message_type: geometry_msgs/msg/PoseStamped
     description: Estimated pose including the yaw bias.
     remap_target: ekf_biased_pose
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: biased_pose_with_covariance
     message_type: geometry_msgs/msg/PoseWithCovarianceStamped
     description: Estimated pose with covariance including the yaw bias.
     remap_target: ekf_biased_pose_with_covariance
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: twist
     message_type: geometry_msgs/msg/TwistStamped
     description: Estimated twist.
     remap_target: ekf_twist
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: twist_with_covariance
     message_type: geometry_msgs/msg/TwistWithCovarianceStamped
     description: Estimated twist with covariance.
     remap_target: ekf_twist_with_covariance
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: processing_time_ms
     message_type: autoware_internal_debug_msgs/msg/Float64Stamped
     description: Processing time of one filter cycle [ms].
     remap_target: debug/processing_time_ms
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: tf
     message_type: tf2_msgs/msg/TFMessage
     description: Transform from the map frame to the estimated base_link pose.
@@ -70,6 +94,9 @@ publishers:
     message_type: diagnostic_msgs/msg/DiagnosticArray
     description: Filter health, including measurement delay, Mahalanobis gate and covariance ellipse checks.
     global: /diagnostics
+    qos:
+      reliability: reliable
+      durability: volatile
 
 servers:
   - name: trigger_node

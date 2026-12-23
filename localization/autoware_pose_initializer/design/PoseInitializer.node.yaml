@@ -38,10 +38,16 @@ publishers:
     message_type: geometry_msgs/msg/PoseWithCovarianceStamped
     description: Calculated initial ego pose.
     remap_target: pose_reset
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: pub_state
     message_type: autoware_adapi_v1_msgs/msg/LocalizationInitializationState
     description: Pose initialization state.
     remap_target: /localization/initialization_state
+    qos:
+      reliability: reliable
+      durability: transient_local
 
 servers:
   - name: initialize
