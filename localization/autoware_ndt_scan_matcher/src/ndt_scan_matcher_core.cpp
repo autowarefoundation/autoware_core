@@ -304,10 +304,10 @@ void NDTScanMatcher::apply_diagnostics_update(
 }
 
 MapUpdateModule::UpdateResult NDTScanMatcher::run_map_update(
-  const MapUpdateEntry entry, const geometry_msgs::msg::Point & position)
+  const std::function<MapUpdateModule::UpdateResult(MapUpdateModule &)> & update)
 {
   return map_update_state_.with([&](auto & state) {
-    auto result = ((*state.module).*entry)(position);
+    auto result = update(*state.module);
     apply_ndt_update(result, state.secondary_ndt_ptr);
     // Updated after the NDT, so the out-of-map check never runs against a position whose map has
     // not been applied yet.
@@ -415,7 +415,9 @@ void NDTScanMatcher::callback_timer()
     return;
   }
 
-  auto result = run_map_update(&MapUpdateModule::update_map_if_moved, latest_ekf_position.value());
+  auto result = run_map_update([&](MapUpdateModule & module) {
+    return module.update_map_if_moved(latest_ekf_position.value());
+  });
   apply_diagnostics_update(*diagnostics_map_update_, result.diagnostics);
 
   publish_loaded_map_if_present(result, ros_time_now);
@@ -1163,8 +1165,9 @@ void NDTScanMatcher::service_ndt_align_main(
   auto initial_pose_msg_in_map_frame =
     autoware::localization_util::transform(req->pose_with_covariance, transform_s2t);
   initial_pose_msg_in_map_frame.header.stamp = req->pose_with_covariance.header.stamp;
-  auto result =
-    run_map_update(&MapUpdateModule::update_map, initial_pose_msg_in_map_frame.pose.pose.position);
+  auto result = run_map_update([&](MapUpdateModule & module) {
+    return module.update_map(initial_pose_msg_in_map_frame.pose.pose.position);
+  });
   apply_diagnostics_update(*diagnostics_ndt_align_, result.diagnostics);
 
   publish_loaded_map_if_present(result, this->now());

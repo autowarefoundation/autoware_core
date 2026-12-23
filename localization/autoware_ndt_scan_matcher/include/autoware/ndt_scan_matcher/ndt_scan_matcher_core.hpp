@@ -55,6 +55,7 @@
 
 #include <array>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -142,11 +143,10 @@ private:
     const geometry_msgs::msg::PoseWithCovarianceStamped & initial_pose_cov_msg,
     const geometry_msgs::msg::PoseWithCovarianceStamped & initial_pose_old_msg,
     const geometry_msgs::msg::PoseWithCovarianceStamped & initial_pose_new_msg);
-  using MapUpdateEntry =
-    MapUpdateModule::UpdateResult (MapUpdateModule::*)(const geometry_msgs::msg::Point &);
-  // Runs one map update through the given MapUpdateModule entry point and applies it to the NDT.
+  // Runs `update` on the MapUpdateModule (e.g. one of its update_map* entry points) and applies
+  // the returned NDT update to the NDT.
   MapUpdateModule::UpdateResult run_map_update(
-    MapUpdateEntry entry, const geometry_msgs::msg::Point & position);
+    const std::function<MapUpdateModule::UpdateResult(MapUpdateModule &)> & update);
   // Applies the NDT update decided by MapUpdateModule. Call it while holding map_update_state_.
   void apply_ndt_update(
     MapUpdateModule::UpdateResult & result, NdtBackend::SharedPtr & secondary_ndt_ptr);
