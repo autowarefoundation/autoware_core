@@ -101,19 +101,19 @@ class MapUpdateModuleTest : public ::testing::Test
 protected:
   void SetUp() override
   {
-    param_.update_distance = 5.0;
-    param_.map_radius = 30.0;
-    param_.lidar_radius = 5.0;
-    param_.publish_loaded_map = false;
+    dynamic_map_loading_parameters_.update_distance = 5.0;
+    dynamic_map_loading_parameters_.map_radius = 30.0;
+    dynamic_map_loading_parameters_.lidar_radius = 5.0;
+    dynamic_map_loading_parameters_.publish_loaded_map = false;
   }
 
-  HyperParameters::DynamicMapLoading param_{};
+  HyperParameters::DynamicMapLoading dynamic_map_loading_parameters_{};
 };
 
 // The first update has no previous position, so it asks for a rebuild with the loaded cells.
 TEST_F(MapUpdateModuleTest, FirstUpdateRequestsRebuildWithLoadedCells)  // NOLINT
 {
-  MapUpdateModule module(param_, make_loader_returning_cell());
+  MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
 
   const auto result = module.update_map(make_point(0.0, 0.0));
 
@@ -127,7 +127,7 @@ TEST_F(MapUpdateModuleTest, FirstUpdateRequestsRebuildWithLoadedCells)  // NOLIN
 // Once the map has been built, the next update only applies the difference.
 TEST_F(MapUpdateModuleTest, SecondUpdateRequestsDifferentialUpdate)  // NOLINT
 {
-  MapUpdateModule module(param_, make_loader_returning_cell());
+  MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
   ASSERT_TRUE(module.update_map(make_point(0.0, 0.0)).map_updated);
 
   const auto result = module.update_map(make_point(10.0, 0.0));
@@ -142,7 +142,8 @@ TEST_F(MapUpdateModuleTest, RequestsWithIdsOfLoadedCells)  // NOLINT
   std::vector<std::string> cached_ids;
   const auto loader = make_loader_returning_cell();
   MapUpdateModule module(
-    param_, [&](const GetDifferentialPointCloudMap::Request::SharedPtr & request) {
+    dynamic_map_loading_parameters_,
+    [&](const GetDifferentialPointCloudMap::Request::SharedPtr & request) {
       cached_ids = request->cached_ids;
       return loader(request);
     });
@@ -157,7 +158,7 @@ TEST_F(MapUpdateModuleTest, RequestsWithIdsOfLoadedCells)  // NOLINT
 // against.
 TEST_F(MapUpdateModuleTest, RemembersPositionOfLastUpdate)  // NOLINT
 {
-  MapUpdateModule module(param_, make_loader_returning_cell());
+  MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
 
   module.update_map(make_point(3.0, 4.0));
 
@@ -168,24 +169,27 @@ TEST_F(MapUpdateModuleTest, RemembersPositionOfLastUpdate)  // NOLINT
 
 TEST_F(MapUpdateModuleTest, OutOfMapRangeBeforeAnyUpdate)  // NOLINT
 {
-  EXPECT_TRUE(out_of_map_range(make_point(0.0, 0.0), std::nullopt, param_));
+  EXPECT_TRUE(
+    out_of_map_range(make_point(0.0, 0.0), std::nullopt, dynamic_map_loading_parameters_));
 }
 
 TEST_F(MapUpdateModuleTest, WithinMapRangeAtLastUpdatePosition)  // NOLINT
 {
-  EXPECT_FALSE(out_of_map_range(make_point(0.0, 0.0), make_point(0.0, 0.0), param_));
+  EXPECT_FALSE(
+    out_of_map_range(make_point(0.0, 0.0), make_point(0.0, 0.0), dynamic_map_loading_parameters_));
 }
 
 // The lidar range reaches past the loaded map once the distance exceeds map_radius - lidar_radius.
 TEST_F(MapUpdateModuleTest, OutOfMapRangeBeyondMapRadiusMinusLidarRadius)  // NOLINT
 {
-  EXPECT_TRUE(out_of_map_range(make_point(26.0, 0.0), make_point(0.0, 0.0), param_));  // 26+5 > 30
+  EXPECT_TRUE(out_of_map_range(
+    make_point(26.0, 0.0), make_point(0.0, 0.0), dynamic_map_loading_parameters_));  // 26+5 > 30
 }
 
 // update_map_if_moved skips the update when the vehicle has not moved farther than update_distance.
 TEST_F(MapUpdateModuleTest, UpdateIfMovedSkipsWhenNotMovedFarEnough)  // NOLINT
 {
-  MapUpdateModule module(param_, make_loader_returning_cell());
+  MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
   ASSERT_TRUE(module.update_map(make_point(0.0, 0.0)).map_updated);
 
   // Moved 1 m < update_distance (5 m) -> no update.
@@ -198,7 +202,7 @@ TEST_F(MapUpdateModuleTest, UpdateIfMovedSkipsWhenNotMovedFarEnough)  // NOLINT
 // A failing loader yields no update and an ERROR diagnostic mentioning the loader failure.
 TEST_F(MapUpdateModuleTest, LoaderFailureReportsError)  // NOLINT
 {
-  MapUpdateModule module(param_, make_failing_loader());
+  MapUpdateModule module(dynamic_map_loading_parameters_, make_failing_loader());
 
   const auto result = module.update_map(make_point(0.0, 0.0));
 
@@ -211,7 +215,7 @@ TEST_F(MapUpdateModuleTest, LoaderFailureReportsError)  // NOLINT
 // A rebuild that fetches nothing still asks the caller to clear its NDT, leaving it empty.
 TEST_F(MapUpdateModuleTest, FailedRebuildRequestsEmptyNdt)  // NOLINT
 {
-  MapUpdateModule module(param_, make_failing_loader());
+  MapUpdateModule module(dynamic_map_loading_parameters_, make_failing_loader());
 
   const auto result = module.update_map(make_point(0.0, 0.0));
 
@@ -224,8 +228,8 @@ TEST_F(MapUpdateModuleTest, FailedRebuildRequestsEmptyNdt)  // NOLINT
 // frame, stamped with the query position's timestamp (the stamp is set inside the module).
 TEST_F(MapUpdateModuleTest, PublishesStampedLoadedMapWhenEnabled)  // NOLINT
 {
-  param_.publish_loaded_map = true;
-  MapUpdateModule module(param_, make_loader_returning_cell());
+  dynamic_map_loading_parameters_.publish_loaded_map = true;
+  MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
 
   const auto result = module.update_map(make_point(0.0, 0.0));
 
@@ -241,8 +245,8 @@ TEST_F(MapUpdateModuleTest, PublishesStampedLoadedMapWhenEnabled)  // NOLINT
 TEST_F(MapUpdateModuleTest, MergesAllLoadedCellsIntoOneCloud)  // NOLINT
 {
   constexpr std::size_t num_cells = 3;
-  param_.publish_loaded_map = true;
-  MapUpdateModule module(param_, make_loader_returning_cells(num_cells));
+  dynamic_map_loading_parameters_.publish_loaded_map = true;
+  MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cells(num_cells));
 
   const auto result = module.update_map(make_point(0.0, 0.0));
 
@@ -264,8 +268,8 @@ TEST_F(MapUpdateModuleTest, MergesAllLoadedCellsIntoOneCloud)  // NOLINT
 // Without publish_loaded_map, no debug cloud is produced even on a successful update.
 TEST_F(MapUpdateModuleTest, DoesNotProduceLoadedMapWhenDisabled)  // NOLINT
 {
-  param_.publish_loaded_map = false;
-  MapUpdateModule module(param_, make_loader_returning_cell());
+  dynamic_map_loading_parameters_.publish_loaded_map = false;
+  MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
 
   const auto result = module.update_map(make_point(0.0, 0.0));
 

@@ -30,7 +30,7 @@ namespace autoware::ndt_scan_matcher
 bool out_of_map_range(
   const geometry_msgs::msg::Point & position,
   const std::optional<geometry_msgs::msg::Point> & last_update_position,
-  const HyperParameters::DynamicMapLoading & param)
+  const HyperParameters::DynamicMapLoading & dynamic_map_loading_parameters)
 {
   if (last_update_position == std::nullopt) {
     return true;
@@ -41,12 +41,15 @@ bool out_of_map_range(
   const double distance = std::hypot(dx, dy);
 
   // check distance_last_update_position_to_current_position
-  return (distance + param.lidar_radius > param.map_radius);
+  return (
+    distance + dynamic_map_loading_parameters.lidar_radius >
+    dynamic_map_loading_parameters.map_radius);
 }
 
 MapUpdateModule::MapUpdateModule(
-  HyperParameters::DynamicMapLoading param, PcdLoaderFunction pcd_loader)
-: pcd_loader_(std::move(pcd_loader)), param_(param)
+  HyperParameters::DynamicMapLoading dynamic_map_loading_parameters, PcdLoaderFunction pcd_loader)
+: pcd_loader_(std::move(pcd_loader)),
+  dynamic_map_loading_parameters_(dynamic_map_loading_parameters)
 {
 }
 
@@ -58,7 +61,7 @@ MapUpdateModule::UpdateResult MapUpdateModule::update_map_if_moved(
     return result;
   }
   result.map_updated = update_map_internal(position, result);
-  if (result.map_updated && param_.publish_loaded_map) {
+  if (result.map_updated && dynamic_map_loading_parameters_.publish_loaded_map) {
     result.loaded_pcd_map = merge_loaded_pcd_map(result.diagnostics);
   }
   return result;
@@ -78,7 +81,7 @@ bool MapUpdateModule::should_update_map(
 
   // check distance_last_update_position_to_current_position
   diagnostics.add_key_value({"distance_last_update_position_to_current_position", distance});
-  if (distance + param_.lidar_radius > param_.map_radius) {
+  if (out_of_map_range(position, last_update_position_, dynamic_map_loading_parameters_)) {
     diagnostics.update_level_and_message(
       DiagnosticLevel::ERROR, "Dynamic map loading is not keeping up.");
 
@@ -87,7 +90,7 @@ bool MapUpdateModule::should_update_map(
     need_rebuild_ = true;
   }
 
-  return distance > param_.update_distance;
+  return distance > dynamic_map_loading_parameters_.update_distance;
 }
 
 bool MapUpdateModule::update_map_internal(
@@ -147,7 +150,7 @@ MapUpdateModule::UpdateResult MapUpdateModule::update_map(
 {
   UpdateResult result;
   result.map_updated = update_map_internal(position, result);
-  if (result.map_updated && param_.publish_loaded_map) {
+  if (result.map_updated && dynamic_map_loading_parameters_.publish_loaded_map) {
     result.loaded_pcd_map = merge_loaded_pcd_map(result.diagnostics);
   }
   return result;
@@ -163,7 +166,7 @@ MapUpdateModule::fetch_map_cells(
 
   request->area.center_x = static_cast<float>(position.x);
   request->area.center_y = static_cast<float>(position.y);
-  request->area.radius = static_cast<float>(param_.map_radius);
+  request->area.radius = static_cast<float>(dynamic_map_loading_parameters_.map_radius);
   request->cached_ids.assign(loaded_map_ids_.begin(), loaded_map_ids_.end());
 
   // Fetch the differential point cloud map. The ROS node performs the actual service call.
@@ -194,14 +197,14 @@ MapUpdateModule::fetch_map_cells(
 
     // Keep the loaded cloud for the debug publish. Stored as the received PointCloud2 to avoid a
     // PCL round-trip, keyed by cell id so it can be erased when the cell is dropped.
-    if (param_.publish_loaded_map) {
+    if (dynamic_map_loading_parameters_.publish_loaded_map) {
       loaded_pcd_map_[map.cell_id] = map.pointcloud;
     }
   }
 
   for (const std::string & map_id_to_remove : map_ids_to_remove) {
     loaded_map_ids_.erase(map_id_to_remove);
-    if (param_.publish_loaded_map) {
+    if (dynamic_map_loading_parameters_.publish_loaded_map) {
       loaded_pcd_map_.erase(map_id_to_remove);
     }
   }

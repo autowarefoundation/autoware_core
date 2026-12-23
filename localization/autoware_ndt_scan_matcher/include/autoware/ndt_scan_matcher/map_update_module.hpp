@@ -36,7 +36,7 @@ namespace autoware::ndt_scan_matcher
 bool out_of_map_range(
   const geometry_msgs::msg::Point & position,
   const std::optional<geometry_msgs::msg::Point> & last_update_position,
-  const HyperParameters::DynamicMapLoading & param);
+  const HyperParameters::DynamicMapLoading & dynamic_map_loading_parameters);
 
 // Decides when the map around the vehicle has to be reloaded and fetches the map cells for it.
 // It holds no NDT: the caller owns the NDT and applies the returned NdtUpdate to it.
@@ -79,7 +79,9 @@ public:
     std::optional<sensor_msgs::msg::PointCloud2> loaded_pcd_map;
   };
 
-  MapUpdateModule(HyperParameters::DynamicMapLoading param, PcdLoaderFunction pcd_loader);
+  MapUpdateModule(
+    HyperParameters::DynamicMapLoading dynamic_map_loading_parameters,
+    PcdLoaderFunction pcd_loader);
 
   // Updates the map only when the vehicle has moved far enough from the last update position.
   UpdateResult update_map_if_moved(const geometry_msgs::msg::Point & position);
@@ -111,7 +113,7 @@ private:
     DiagnosticsReport & diagnostics) const;
 
   PcdLoaderFunction pcd_loader_;
-  HyperParameters::DynamicMapLoading param_;
+  HyperParameters::DynamicMapLoading dynamic_map_loading_parameters_;
 
   bool need_rebuild_{true};
   // The cell ids the caller's NDT holds once every returned NdtUpdate has been applied.
@@ -119,7 +121,8 @@ private:
   std::optional<geometry_msgs::msg::Point> last_update_position_;
 
   // Loaded point cloud map cells for the debug publish, keyed by cell id so that cells dropped by
-  // a differential update can be erased. Only populated when param_.publish_loaded_map is enabled.
+  // a differential update can be erased. Only populated when
+  // dynamic_map_loading_parameters_.publish_loaded_map is enabled.
   std::map<std::string, sensor_msgs::msg::PointCloud2> loaded_pcd_map_;
 };
 
