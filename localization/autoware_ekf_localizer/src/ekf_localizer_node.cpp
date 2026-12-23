@@ -121,7 +121,14 @@ void EKFLocalizerNode::timer_callback()
 
   // Log all warnings & debug logs
   for (const auto & warning : update_result.warnings) {
-    if (warning.throttle_ms > 0) {
+    if (warning.level == CoreWarning::Level::INFO) {
+      if (warning.throttle_ms > 0) {
+        RCLCPP_INFO_THROTTLE(
+          get_logger(), *get_clock(), warning.throttle_ms, "%s", warning.text.c_str());
+      } else {
+        RCLCPP_INFO(get_logger(), "%s", warning.text.c_str());
+      }
+    } else if (warning.throttle_ms > 0) {
       RCLCPP_WARN_THROTTLE(
         get_logger(), *get_clock(), warning.throttle_ms, "%s", warning.text.c_str());
     } else {

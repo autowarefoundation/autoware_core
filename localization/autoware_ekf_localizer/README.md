@@ -174,6 +174,13 @@ Examples with a single publisher and a 50 Hz EKF:
 | 10 Hz pose   | 5                 | 1 + 1 = 2          | 5       | 3                     |
 | 100 Hz twist | 2                 | 4 + 1 = 5          | 7       | 2                     |
 
+When the queue of measurements being reused overflows, the node drops the oldest measurements and logs `[EKF] Pose/Twist queue size (n) is exceeding max_queue_size (N), in k of the last 50 ticks`:
+
+- At INFO when the queue overflowed in fewer than 5 of the last 50 EKF ticks. A late EKF tick makes the queue overflow mostly in 1 or 2 ticks, rarely in more. Only a few measurements are under-weighted.
+- At WARN when the queue overflowed in 5 or more of the last 50 EKF ticks. A size too small for the input makes the queue overflow in many ticks, and many measurements are under-weighted. Increase the size as above. When the input frequency is not a multiple of the EKF frequency, the number of measurements per tick varies, and the queue may overflow only in some of the ticks.
+
+When the staging queue overflows, the node drops measurements that were never used, and always logs a WARN.
+
 ## Kalman Filter Model
 
 ### kinematics model in update function

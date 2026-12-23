@@ -34,8 +34,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <limits>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -45,6 +47,45 @@ namespace autoware::ekf_localizer
 // clang-format off
 #define DEBUG_PRINT_MAT(X) {if (params_.show_debug_info) {std::cout << #X << ": " << X << std::endl;}} // NOLINT
 // clang-format on
+
+namespace
+{
+template <typename Queue>
+void drop_queue_overflow(
+  const std::string & name, Queue & queue, std::deque<bool> & overflow_history,
+  EKFDiagnosticInfo & diag_info, std::vector<CoreWarning> & warnings)
+{
+  // The staging queue holds at most max_queue_size measurements, so this drops only measurements
+  // that earlier ticks have used.
+  const size_t size = queue.size();
+  const bool overflowed = queue.exceeded();
+  while (queue.exceeded()) {
+    queue.pop();
+  }
+
+  overflow_history.push_back(overflowed);
+  if (overflow_history.size() > queue_overflow_window) {
+    overflow_history.pop_front();
+  }
+  diag_info.queue_overflow_count =
+    static_cast<size_t>(std::count(overflow_history.begin(), overflow_history.end(), true));
+  if (!overflowed) {
+    return;
+  }
+
+  const auto level = diag_info.queue_overflow_count >= queue_overflow_count_to_warn
+                       ? CoreWarning::Level::WARN
+                       : CoreWarning::Level::INFO;
+  warnings.push_back(
+    {fmt::format(
+       "[EKF] {} queue size ({}) is exceeding max_queue_size ({}), in {} of the last {} ticks; "
+       "dropped {} measurement(s) used fewer than smoothing_steps ({}) times. Consider "
+       "increasing max_queue_size or reducing input frequency.",
+       name, size, queue.max_queue_size(), diag_info.queue_overflow_count, overflow_history.size(),
+       size - queue.max_queue_size(), queue.max_age()),
+     2000, level});
+}
+}  // namespace
 
 EKFLocalizer::EKFLocalizer(const HyperParameters & params)
 : dim_x_(6),  // x, y, yaw, yaw_bias, vx, wz
@@ -146,6 +187,8 @@ void EKFLocalizer::activate(bool active)
 
     pose_queue_.clear();
     twist_queue_.clear();
+    pose_queue_overflow_history_.clear();
+    twist_queue_overflow_history_.clear();
     last_predict_time_sec_ = std::nullopt;
     pose_diag_info_ = EKFDiagnosticInfo();
     twist_diag_info_ = EKFDiagnosticInfo();
@@ -211,25 +254,10 @@ EKFUpdateResult EKFLocalizer::update_step(const rclcpp::Time & t_curr)
   twist_diag_info_.mahalanobis_distance = std::numeric_limits<double>::quiet_NaN();
 
   // 2. Queue cap checks
-  while (pose_queue_.exceeded()) {
-    result.warnings.push_back(
-      {fmt::format(
-         "[EKF] Pose queue size ({}) is exceeding max_queue_size ({}). Consider increasing "
-         "max_queue_size or reducing input frequency.",
-         pose_queue_.size(), pose_queue_.max_queue_size()),
-       2000});
-    pose_queue_.pop();
-  }
-
-  while (twist_queue_.exceeded()) {
-    result.warnings.push_back(
-      {fmt::format(
-         "[EKF] Twist queue size ({}) is exceeding max_queue_size ({}). Consider increasing "
-         "max_queue_size or reducing input frequency.",
-         twist_queue_.size(), twist_queue_.max_queue_size()),
-       2000});
-    twist_queue_.pop();
-  }
+  drop_queue_overflow(
+    "Pose", pose_queue_, pose_queue_overflow_history_, pose_diag_info_, result.warnings);
+  drop_queue_overflow(
+    "Twist", twist_queue_, twist_queue_overflow_history_, twist_diag_info_, result.warnings);
 
   // 3. Time delta (dt) calculation
   if (last_predict_time_sec_) {

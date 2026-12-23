@@ -36,6 +36,7 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -51,12 +52,20 @@ struct EKFDiagnosticInfo
 {
   size_t no_update_count{0};
   size_t queue_size{0};
+  // The number of ticks in which the queue overflowed, in the last queue_overflow_window ticks.
+  size_t queue_overflow_count{0};
   bool is_passed_delay_gate{true};
   double delay_time{0.0};
   double delay_time_threshold{0.0};
   bool is_passed_mahalanobis_gate{true};
   double mahalanobis_distance{0.0};
 };
+
+// The queue overflow is logged at WARN when the queue overflowed in queue_overflow_count_to_warn or
+// more of the last queue_overflow_window ticks, and at INFO otherwise.
+// See "Tune queue sizes" in README.md.
+constexpr size_t queue_overflow_window = 50;
+constexpr size_t queue_overflow_count_to_warn = 5;
 
 /*
 To avoid importing RCLCPP_WARN into isolated core, this `CoreWarnings` will be passed into update
@@ -68,11 +77,18 @@ Regarding `throttle_ms` :
 this `2000` milliseconds which is `2` seconds so these msgs won't spam the whole terminal.
 - When `throttle_ms` = `0`, usually it's a severe event, and the node will use `RCLCPP_WARN` to
 immediate put that warning into terminal, hence zero throttle.
+
+Regarding `level` :
+- `WARN` (default) is logged with `RCLCPP_WARN*`, `INFO` with `RCLCPP_INFO*` (`RCLCPP_INFO_THROTTLE`
+when `throttle_ms` > 0, `RCLCPP_INFO` when it is `0`).
 */
 struct CoreWarning
 {
+  enum class Level { WARN, INFO };
+
   std::string text;
   uint32_t throttle_ms{0};
+  Level level{Level::WARN};
 };
 
 struct EKFUpdateResult
@@ -216,6 +232,9 @@ private:
   std::atomic<bool> is_set_initialpose_{false};
   std::queue<std::shared_ptr<const PoseWithCovariance>> pose_queue_tmp_;
   std::queue<std::shared_ptr<const TwistWithCovariance>> twist_queue_tmp_;
+  // Whether the queue overflowed, in each of the last queue_overflow_window ticks
+  std::deque<bool> pose_queue_overflow_history_;
+  std::deque<bool> twist_queue_overflow_history_;
   std::mutex pose_mtx_;
   std::mutex twist_mtx_;
   std::vector<CoreWarning> async_warnings_;
