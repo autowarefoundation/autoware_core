@@ -113,10 +113,13 @@ protected:
 // The first update has no previous position, so it asks for a rebuild with the loaded cells.
 TEST_F(MapUpdateModuleTest, FirstUpdateRequestsRebuildWithLoadedCells)  // NOLINT
 {
+  // Arrange
   MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
 
+  // Act
   const auto result = module.update_map(make_point(0.0, 0.0));
 
+  // Assert
   EXPECT_TRUE(result.map_updated);
   ASSERT_TRUE(result.ndt_update.has_value());
   EXPECT_TRUE(result.ndt_update->clear);
@@ -127,11 +130,14 @@ TEST_F(MapUpdateModuleTest, FirstUpdateRequestsRebuildWithLoadedCells)  // NOLIN
 // Once the map has been built, the next update only applies the difference.
 TEST_F(MapUpdateModuleTest, SecondUpdateRequestsDifferentialUpdate)  // NOLINT
 {
+  // Arrange
   MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
   ASSERT_TRUE(module.update_map(make_point(0.0, 0.0)).map_updated);
 
+  // Act
   const auto result = module.update_map(make_point(10.0, 0.0));
 
+  // Assert
   ASSERT_TRUE(result.ndt_update.has_value());
   EXPECT_FALSE(result.ndt_update->clear);
 }
@@ -139,6 +145,7 @@ TEST_F(MapUpdateModuleTest, SecondUpdateRequestsDifferentialUpdate)  // NOLINT
 // The loader is told which cells are already loaded, so it only sends the difference.
 TEST_F(MapUpdateModuleTest, RequestsWithIdsOfLoadedCells)  // NOLINT
 {
+  // Arrange
   std::vector<std::string> cached_ids;
   const auto loader = make_loader_returning_cell();
   MapUpdateModule module(
@@ -149,8 +156,10 @@ TEST_F(MapUpdateModuleTest, RequestsWithIdsOfLoadedCells)  // NOLINT
     });
   ASSERT_TRUE(module.update_map(make_point(0.0, 0.0)).map_updated);
 
+  // Act
   module.update_map(make_point(10.0, 0.0));
 
+  // Assert
   EXPECT_EQ(cached_ids, std::vector<std::string>{"0"});
 }
 
@@ -158,10 +167,13 @@ TEST_F(MapUpdateModuleTest, RequestsWithIdsOfLoadedCells)  // NOLINT
 // against.
 TEST_F(MapUpdateModuleTest, RemembersPositionOfLastUpdate)  // NOLINT
 {
+  // Arrange
   MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
 
+  // Act
   module.update_map(make_point(3.0, 4.0));
 
+  // Assert
   ASSERT_TRUE(module.last_update_position().has_value());
   EXPECT_DOUBLE_EQ(module.last_update_position()->x, 3.0);
   EXPECT_DOUBLE_EQ(module.last_update_position()->y, 4.0);
@@ -169,32 +181,58 @@ TEST_F(MapUpdateModuleTest, RemembersPositionOfLastUpdate)  // NOLINT
 
 TEST_F(MapUpdateModuleTest, OutOfMapRangeBeforeAnyUpdate)  // NOLINT
 {
-  EXPECT_TRUE(
-    out_of_map_range(make_point(0.0, 0.0), std::nullopt, dynamic_map_loading_parameters_));
+  // Arrange
+  const auto position = make_point(0.0, 0.0);
+  const std::optional<geometry_msgs::msg::Point> last_update_position = std::nullopt;
+
+  // Act
+  const bool is_out_of_map_range =
+    out_of_map_range(position, last_update_position, dynamic_map_loading_parameters_);
+
+  // Assert
+  EXPECT_TRUE(is_out_of_map_range);
 }
 
 TEST_F(MapUpdateModuleTest, WithinMapRangeAtLastUpdatePosition)  // NOLINT
 {
-  EXPECT_FALSE(
-    out_of_map_range(make_point(0.0, 0.0), make_point(0.0, 0.0), dynamic_map_loading_parameters_));
+  // Arrange
+  const auto position = make_point(0.0, 0.0);
+  const auto last_update_position = make_point(0.0, 0.0);
+
+  // Act
+  const bool is_out_of_map_range =
+    out_of_map_range(position, last_update_position, dynamic_map_loading_parameters_);
+
+  // Assert
+  EXPECT_FALSE(is_out_of_map_range);
 }
 
 // The lidar range reaches past the loaded map once the distance exceeds map_radius - lidar_radius.
 TEST_F(MapUpdateModuleTest, OutOfMapRangeBeyondMapRadiusMinusLidarRadius)  // NOLINT
 {
-  EXPECT_TRUE(out_of_map_range(
-    make_point(26.0, 0.0), make_point(0.0, 0.0), dynamic_map_loading_parameters_));  // 26+5 > 30
+  // Arrange: 26 m away, and 26 + lidar_radius (5 m) > map_radius (30 m).
+  const auto position = make_point(26.0, 0.0);
+  const auto last_update_position = make_point(0.0, 0.0);
+
+  // Act
+  const bool is_out_of_map_range =
+    out_of_map_range(position, last_update_position, dynamic_map_loading_parameters_);
+
+  // Assert
+  EXPECT_TRUE(is_out_of_map_range);
 }
 
 // update_map_if_moved skips the update when the vehicle has not moved farther than update_distance.
 TEST_F(MapUpdateModuleTest, UpdateIfMovedSkipsWhenNotMovedFarEnough)  // NOLINT
 {
+  // Arrange
   MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
   ASSERT_TRUE(module.update_map(make_point(0.0, 0.0)).map_updated);
 
-  // Moved 1 m < update_distance (5 m) -> no update.
+  // Act: moved 1 m < update_distance (5 m).
   const auto result = module.update_map_if_moved(make_point(1.0, 0.0));
 
+  // Assert
   EXPECT_FALSE(result.map_updated);
   EXPECT_FALSE(result.ndt_update.has_value());
 }
@@ -202,10 +240,13 @@ TEST_F(MapUpdateModuleTest, UpdateIfMovedSkipsWhenNotMovedFarEnough)  // NOLINT
 // A failing loader yields no update and an ERROR diagnostic mentioning the loader failure.
 TEST_F(MapUpdateModuleTest, LoaderFailureReportsError)  // NOLINT
 {
+  // Arrange
   MapUpdateModule module(dynamic_map_loading_parameters_, make_failing_loader());
 
+  // Act
   const auto result = module.update_map(make_point(0.0, 0.0));
 
+  // Assert
   EXPECT_FALSE(result.map_updated);
   EXPECT_EQ(result.diagnostics.level, MapUpdateModule::DiagnosticLevel::ERROR);
   EXPECT_NE(
@@ -215,10 +256,13 @@ TEST_F(MapUpdateModuleTest, LoaderFailureReportsError)  // NOLINT
 // A rebuild that fetches nothing still asks the caller to clear its NDT, leaving it empty.
 TEST_F(MapUpdateModuleTest, FailedRebuildRequestsEmptyNdt)  // NOLINT
 {
+  // Arrange
   MapUpdateModule module(dynamic_map_loading_parameters_, make_failing_loader());
 
+  // Act
   const auto result = module.update_map(make_point(0.0, 0.0));
 
+  // Assert
   ASSERT_TRUE(result.ndt_update.has_value());
   EXPECT_TRUE(result.ndt_update->clear);
   EXPECT_EQ(result.ndt_update->cells, nullptr);
@@ -228,11 +272,14 @@ TEST_F(MapUpdateModuleTest, FailedRebuildRequestsEmptyNdt)  // NOLINT
 // frame, stamped with the query position's timestamp (the stamp is set inside the module).
 TEST_F(MapUpdateModuleTest, PublishesStampedLoadedMapWhenEnabled)  // NOLINT
 {
+  // Arrange
   dynamic_map_loading_parameters_.publish_loaded_map = true;
   MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
 
+  // Act
   const auto result = module.update_map(make_point(0.0, 0.0));
 
+  // Assert
   ASSERT_TRUE(result.map_updated);
   ASSERT_TRUE(result.loaded_pcd_map.has_value());
   EXPECT_EQ(result.loaded_pcd_map->header.frame_id, "map");
@@ -244,19 +291,20 @@ TEST_F(MapUpdateModuleTest, PublishesStampedLoadedMapWhenEnabled)  // NOLINT
 // are the totals over the cells. Pins the in-place merge in merge_loaded_pcd_map().
 TEST_F(MapUpdateModuleTest, MergesAllLoadedCellsIntoOneCloud)  // NOLINT
 {
+  // Arrange
   constexpr std::size_t num_cells = 3;
   dynamic_map_loading_parameters_.publish_loaded_map = true;
   MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cells(num_cells));
-
-  const auto result = module.update_map(make_point(0.0, 0.0));
-
-  ASSERT_TRUE(result.map_updated);
-  ASSERT_TRUE(result.loaded_pcd_map.has_value());
-
   // The per-cell totals to compare against: every cell holds one sample cubic pcd.
   sensor_msgs::msg::PointCloud2 one_cell;
   pcl::toROSMsg(make_sample_half_cubic_pcd(), one_cell);
 
+  // Act
+  const auto result = module.update_map(make_point(0.0, 0.0));
+
+  // Assert
+  ASSERT_TRUE(result.map_updated);
+  ASSERT_TRUE(result.loaded_pcd_map.has_value());
   EXPECT_EQ(result.loaded_pcd_map->height, 1U);  // merging makes the cloud unorganized
   EXPECT_EQ(
     static_cast<std::size_t>(result.loaded_pcd_map->width),
@@ -268,33 +316,45 @@ TEST_F(MapUpdateModuleTest, MergesAllLoadedCellsIntoOneCloud)  // NOLINT
 // Without publish_loaded_map, no debug cloud is produced even on a successful update.
 TEST_F(MapUpdateModuleTest, DoesNotProduceLoadedMapWhenDisabled)  // NOLINT
 {
+  // Arrange
   dynamic_map_loading_parameters_.publish_loaded_map = false;
   MapUpdateModule module(dynamic_map_loading_parameters_, make_loader_returning_cell());
 
+  // Act
   const auto result = module.update_map(make_point(0.0, 0.0));
 
+  // Assert
   ASSERT_TRUE(result.map_updated);
   EXPECT_FALSE(result.loaded_pcd_map.has_value());
 }
 
-// DiagnosticsReport accumulates like DiagnosticsInterface: the level only rises and non-OK
-// messages are joined with "; ". This is pure logic and needs no module instance.
+// DiagnosticsReport accumulates like DiagnosticsInterface: an OK-level update neither raises the
+// level nor appends a message. This is pure logic and needs no module instance.
+TEST(MapUpdateModuleDiagnosticsReport, IgnoresOkLevelUpdate)  // NOLINT
+{
+  // Arrange
+  MapUpdateModule::DiagnosticsReport report;
+
+  // Act
+  report.update_level_and_message(MapUpdateModule::DiagnosticLevel::OK, "ignored");
+
+  // Assert
+  EXPECT_EQ(report.level, MapUpdateModule::DiagnosticLevel::OK);
+  EXPECT_TRUE(report.message.empty());
+}
+
+// The level only rises, and non-OK messages are joined with "; ".
 TEST(MapUpdateModuleDiagnosticsReport, RaisesLevelAndJoinsMessages)  // NOLINT
 {
+  // Arrange
   MapUpdateModule::DiagnosticsReport report;
-  EXPECT_EQ(report.level, MapUpdateModule::DiagnosticLevel::OK);
-  EXPECT_TRUE(report.message.empty());
 
-  // OK-level updates neither raise the level nor append a message.
-  report.update_level_and_message(MapUpdateModule::DiagnosticLevel::OK, "ignored");
-  EXPECT_EQ(report.level, MapUpdateModule::DiagnosticLevel::OK);
-  EXPECT_TRUE(report.message.empty());
-
+  // Act: the last, lower level must not lower the accumulated level.
   report.update_level_and_message(MapUpdateModule::DiagnosticLevel::WARN, "first");
   report.update_level_and_message(MapUpdateModule::DiagnosticLevel::ERROR, "second");
-  // A later, lower level must not lower the accumulated level.
   report.update_level_and_message(MapUpdateModule::DiagnosticLevel::WARN, "third");
 
+  // Assert
   EXPECT_EQ(report.level, MapUpdateModule::DiagnosticLevel::ERROR);
   EXPECT_EQ(report.message, "first; second; third");
 }
