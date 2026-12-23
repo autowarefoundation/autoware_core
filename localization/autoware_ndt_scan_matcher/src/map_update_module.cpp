@@ -157,16 +157,14 @@ MapUpdateModule::GetDifferentialPointCloudMap::Response::ConstSharedPtr
 MapUpdateModule::fetch_map_cells(
   const geometry_msgs::msg::Point & position, DiagnosticsReport & diagnostics)
 {
-  diagnostics.add_key_value(
-    {"maps_size_before", static_cast<int64_t>(loaded_map_ids_.size())});
+  diagnostics.add_key_value({"maps_size_before", static_cast<int64_t>(loaded_map_ids_.size())});
 
   auto request = std::make_shared<GetDifferentialPointCloudMap::Request>();
 
   request->area.center_x = static_cast<float>(position.x);
   request->area.center_y = static_cast<float>(position.y);
   request->area.radius = static_cast<float>(param_.map_radius);
-  request->cached_ids.assign(
-    loaded_map_ids_.begin(), loaded_map_ids_.end());
+  request->cached_ids.assign(loaded_map_ids_.begin(), loaded_map_ids_.end());
 
   // Fetch the differential point cloud map. The ROS node performs the actual service call.
   auto response = pcd_loader_(request);
@@ -208,8 +206,7 @@ MapUpdateModule::fetch_map_cells(
     }
   }
 
-  diagnostics.add_key_value(
-    {"maps_size_after", static_cast<int64_t>(loaded_map_ids_.size())});
+  diagnostics.add_key_value({"maps_size_after", static_cast<int64_t>(loaded_map_ids_.size())});
 
   return response;
 }
