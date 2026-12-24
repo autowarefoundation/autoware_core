@@ -8,7 +8,10 @@
 #                    semantic version tag in the repository.
 #   - target_branch: branch the PR is opened against. Defaults to "main".
 #   - version_part:  which part of the semantic version to bump
-#                    (major / minor / patch).
+#                    (major / minor / patch). Ignored when new_version is set.
+#   - new_version:   explicit version to release (e.g. "2.2.0"), used to align
+#                    with the Autoware meta-repository version. Optional;
+#                    when set, it takes precedence over version_part.
 #
 # High-level flow:
 #   1. Check out a temporary working branch from the resolved base_version tag.
@@ -44,6 +47,11 @@ on:
           - major
           - minor
           - patch
+      new_version:
+        description: Explicit version to release (e.g. 2.2.0). Overrides version_part when set
+        required: false
+        default: ""
+        type: string
 
 jobs:
   bump-version-pr:
@@ -101,7 +109,27 @@ jobs:
           BASE_VERSION: ${{ steps.resolve_base_version.outputs.base_version }}
           TARGET_BRANCH: ${{ inputs.target_branch }}
           VERSION_PART: ${{ inputs.version_part }}
+          NEW_VERSION: ${{ inputs.new_version }}
         run: |
+          if [ -n "${NEW_VERSION}" ]; then
+            if ! echo "${NEW_VERSION}" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+              echo "new_version '${NEW_VERSION}' is not in MAJOR.MINOR.PATCH format." >&2
+              exit 1
+            fi
+            if [ "$(printf '%s\n%s\n' "${BASE_VERSION}" "${NEW_VERSION}" | sort -V | tail -n 1)" != "${NEW_VERSION}" ] \
+              || [ "${NEW_VERSION}" = "${BASE_VERSION}" ]; then
+              echo "new_version '${NEW_VERSION}' must be greater than base version '${BASE_VERSION}'." >&2
+              exit 1
+            fi
+            if git rev-parse --verify "refs/tags/${NEW_VERSION}" >/dev/null 2>&1; then
+              echo "Tag '${NEW_VERSION}' already exists." >&2
+              exit 1
+            fi
+            release_args=(--version "${NEW_VERSION}")
+          else
+            release_args=(--bump "${VERSION_PART}")
+          fi
+
           git checkout -b tmp/bot/bump_version_base "refs/tags/${BASE_VERSION}"
           git fetch origin "${TARGET_BRANCH}"
           git merge "origin/${TARGET_BRANCH}"
@@ -139,7 +167,7 @@ jobs:
           catkin_generate_changelog -y
           git add -A
           git commit -m "update CHANGELOG.rst"
-          catkin_prepare_release -y --bump "${VERSION_PART}" --no-push
+          catkin_prepare_release -y "${release_args[@]}" --no-push
           version=$(git describe --tags)
           echo "version=${version}" >> $GITHUB_OUTPUT
         shell: bash
