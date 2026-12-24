@@ -26,10 +26,16 @@ publishers:
     message_type: nav_msgs/msg/Odometry
     description: Odometry with suppressed longitudinal and yaw twist.
     remap_target: output/odom
+    qos:
+      reliability: reliable
+      durability: volatile
   - name: stop_flag
     message_type: autoware_internal_debug_msgs/msg/BoolStamped
     description: Flag representing whether the vehicle is stopping.
     remap_target: debug/stop_flag
+    qos:
+      reliability: reliable
+      durability: volatile
 
 # parameters
 param_files:

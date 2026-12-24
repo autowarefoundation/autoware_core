@@ -25,6 +25,9 @@ publishers:
     message_type: autoware_adapi_v1_msgs/msg/LocalizationInitializationState
     description: Localization initialization state of the API.
     remap_target: /api/localization/initialization_state
+    qos:
+      reliability: reliable
+      durability: transient_local
 
 servers:
   - name: initialize

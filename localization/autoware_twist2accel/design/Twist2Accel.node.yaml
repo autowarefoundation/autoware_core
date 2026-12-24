@@ -30,6 +30,9 @@ publishers:
     message_type: geometry_msgs/msg/AccelWithCovarianceStamped
     description: Estimated acceleration.
     remap_target: output/accel
+    qos:
+      reliability: reliable
+      durability: volatile
 
 # parameters
 param_files:
