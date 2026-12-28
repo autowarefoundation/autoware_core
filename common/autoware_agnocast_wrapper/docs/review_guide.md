@@ -83,7 +83,7 @@ Message circulation (echo-back) is automatically prevented by the Bridge's inter
 
 &nbsp;
 
-You can migrate one node at a time. Check that connected ROS 2 subscribers use compatible QoS settings. In Agnocast 3.0.0, the bridge uses the Agnocast publisher's depth and durability. A ROS 2 subscriber that requests transient local durability cannot receive messages from a volatile publisher.
+You can migrate one node at a time. By default, the Agnocast 3.0.0 bridge uses the QoS settings of the Agnocast publishers and subscribers it represents. Check compatibility with connected ROS 2 nodes in both directions, just as you would in ROS 2.
 
 &nbsp;
 
