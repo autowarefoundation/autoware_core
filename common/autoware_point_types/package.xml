@@ -3,7 +3,7 @@
 <package format="3">
   <name>autoware_point_types</name>
   <version>1.10.0</version>
-  <description>The point types definition to use point_cloud_msg_wrapper</description>
+  <description>Point types and PointCloud2 layouts for Autoware</description>
   <maintainer email="david.wong@tier4.jp">David Wong</maintainer>
   <maintainer email="max.schmeller@tier4.jp">Max Schmeller</maintainer>
   <maintainer email="cynthia.liu@autocore.ai">Cynthia Liu</maintainer>
@@ -24,12 +24,12 @@
   <depend>libpcl-all-dev</depend>
   <depend>pcl_ros</depend>
   <depend>point_cloud_msg_wrapper</depend>
+  <depend>point_cloud_view</depend>
   <depend>sensor_msgs</depend>
 
   <test_depend>ament_cmake_ros</test_depend>
   <test_depend>ament_lint_auto</test_depend>
   <test_depend>autoware_lint_common</test_depend>
-  <test_depend>point_cloud_msg_wrapper</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>
