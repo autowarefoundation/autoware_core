@@ -23,9 +23,13 @@ This package provides a variety of structures to represent different types of po
 
 Each structure overloads the `==` operator, allowing users to easily compare whether two points are equal, which is very useful for deduplication and matching of point cloud data.
 
-### Field generators
+### PointCloud2 layouts
 
-The field generator is implemented using macro definitions and std::tuple, which simplifies the serialization and deserialization process of point cloud messages and improves the reusability and readability of the code.
+Include `<autoware/point_types/point_traits.hpp>` to use `PointXYZIRC`, `PointXYZIRCT`, `PointXYZIRADRT`, `PointXYZIRCAEDT`, and `PointXYZCPE` with [point_cloud_view](https://github.com/autowarefoundation/point_cloud_view/blob/b1df727b51f0f03fa54c0fc52ea1045eab8b2495/docs/guide.md). Each layout uses the size and member offsets of the corresponding C++ struct, including any padding.
+
+Declare `point_cloud_view` in your package's `package.xml`. If you link dependencies explicitly in CMake, link `point_cloud_view::point_cloud_view`.
+
+Use `point_cloud_view::builder<T>` to write a cloud, `point_cloud_view::view<T>` to read an exact layout, or `point_cloud_view::project<T>` to read the same fields at different offsets. Check each result before use.
 
 ### Registration mechanism
 

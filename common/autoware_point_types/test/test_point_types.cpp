@@ -12,9 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "autoware/point_types/memory.hpp"
+#include "autoware/point_types/point_traits.hpp"
 #include "autoware/point_types/types.hpp"
 
-#include <point_cloud_msg_wrapper/point_cloud_msg_wrapper.hpp>
+#include <point_cloud_view/builder.hpp>
 
 #include <gtest/gtest.h>
 
@@ -22,6 +24,8 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <type_traits>
+#include <vector>
 
 TEST(PointEquality, PointXYZI)
 {
@@ -192,24 +196,90 @@ TEST(PointEquality, FloatEq)
   EXPECT_TRUE(autoware::point_types::float_eq<float>(2, 2 + 10e-6, 10e-5));
 }
 
-TEST(PointCloudModifier, PointXYZIRCT)
+namespace
 {
-  using autoware::point_types::PointXYZIRCT;
-  using autoware::point_types::PointXYZIRCTGenerator;
-  using point_cloud_msg_wrapper::PointCloud2Modifier;
-  using point_cloud_msg_wrapper::PointCloud2View;
+namespace pt = autoware::point_types;
 
+template <typename Point>
+void test_round_trip(
+  const Point & point, const std::vector<sensor_msgs::msg::PointField> & expected_fields)
+{
   sensor_msgs::msg::PointCloud2 msg;
-  PointCloud2Modifier<PointXYZIRCT, PointXYZIRCTGenerator> modifier{msg, "base_link"};
+  msg.header.frame_id = "base_link";
+  msg.header.stamp.sec = 123;
+  msg.header.stamp.nanosec = 456;
+  const auto header = msg.header;
 
-  const PointXYZIRCT point{1.0F, 2.0F, 3.0F, 4U, 5U, 6U, 7U};
-  modifier.push_back(point);
+  auto builder = point_cloud_view::builder<Point>(msg);
+  ASSERT_TRUE(builder) << builder.error().message;
+  EXPECT_EQ(msg.header, header);
+  EXPECT_EQ(msg.fields, expected_fields);
+  EXPECT_EQ(msg.point_step, sizeof(Point));
+  EXPECT_EQ(msg.height, 1U);
+  EXPECT_EQ(msg.width, 0U);
+  EXPECT_EQ(msg.row_step, 0U);
+  EXPECT_FALSE(msg.is_bigendian);
+  EXPECT_FALSE(msg.is_dense);
+  EXPECT_TRUE(msg.data.empty());
+  {
+    const auto empty = point_cloud_view::view<Point>(msg);
+    ASSERT_TRUE(empty) << empty.error().message;
+    EXPECT_TRUE(empty->empty());
+  }
 
-  ASSERT_EQ(msg.fields.size(), 7U);
-  EXPECT_EQ(msg.fields.back().name, "time_stamp");
-  EXPECT_EQ(msg.point_step, sizeof(PointXYZIRCT));
+  ASSERT_TRUE(builder->push_back(point));
+  ASSERT_TRUE(builder->push_back(Point{}));
+  EXPECT_EQ(msg.header, header);
+  EXPECT_EQ(msg.fields, expected_fields);
+  EXPECT_EQ(msg.point_step, sizeof(Point));
+  EXPECT_EQ(msg.height, 1U);
+  EXPECT_EQ(msg.width, 2U);
+  EXPECT_EQ(msg.row_step, 2 * sizeof(Point));
+  EXPECT_FALSE(msg.is_bigendian);
+  EXPECT_FALSE(msg.is_dense);
+  EXPECT_EQ(msg.data.size(), msg.row_step);
 
-  PointCloud2View<PointXYZIRCT, PointXYZIRCTGenerator> view{msg};
-  ASSERT_EQ(view.size(), 1U);
-  EXPECT_EQ(view[0], point);
+  const auto points = point_cloud_view::view<Point>(msg);
+  ASSERT_TRUE(points) << points.error().message;
+  ASSERT_EQ(points->size(), 2U);
+  EXPECT_EQ((*points)[0], point);
+  EXPECT_EQ((*points)[1], Point{});
+  if constexpr (std::is_same_v<Point, pt::PointXYZIRCAEDT>) {
+    // PointXYZIRCAEDT::operator== does not compare elevation.
+    EXPECT_EQ((*points)[0].elevation, point.elevation);
+  } else if constexpr (std::is_same_v<Point, pt::PointXYZIRADRT>) {
+    // PointXYZIRADRT::operator== compares the timestamps as floats.
+    EXPECT_EQ((*points)[0].time_stamp, point.time_stamp);
+  }
+}
+}  // namespace
+
+TEST(PointCloudView, PointXYZIRC)
+{
+  test_round_trip(pt::PointXYZIRC{1, -2, 3, 255, 5, 65535}, pt::create_fields_point_xyzirc());
+}
+
+TEST(PointCloudView, PointXYZIRCT)
+{
+  test_round_trip(
+    pt::PointXYZIRCT{1, -2, 3, 4, 5, 6, 123456789U}, pt::create_fields_point_xyzirct());
+}
+
+TEST(PointCloudView, PointXYZIRADRT)
+{
+  test_round_trip(
+    pt::PointXYZIRADRT{1, -2, 3, 4.5F, 5, 6, 7, 8, 123456789.125},
+    pt::create_fields_point_xyziradrt());
+}
+
+TEST(PointCloudView, PointXYZIRCAEDT)
+{
+  test_round_trip(
+    pt::PointXYZIRCAEDT{1, -2, 3, 4, 5, 6, 7, -0.5F, 9, 123456789U},
+    pt::create_fields_point_xyzircaedt());
+}
+
+TEST(PointCloudView, PointXYZCPE)
+{
+  test_round_trip(pt::PointXYZCPE{1, -2, 3, 4, 0.75F, 0.125F}, pt::create_fields_point_xyzcpe());
 }
