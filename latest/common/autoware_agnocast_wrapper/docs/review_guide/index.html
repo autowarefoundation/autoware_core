@@ -1588,10 +1588,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#agnocast-bridge-why-other-nodes-are-not-affected" class="md-nav__link">
+  <a href="#agnocast-bridge-and-ros-2-compatibility" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Agnocast Bridge: Why Other Nodes Are Not Affected
+        Agnocast Bridge and ROS 2 compatibility
       
     </span>
   </a>
@@ -8642,10 +8642,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#agnocast-bridge-why-other-nodes-are-not-affected" class="md-nav__link">
+  <a href="#agnocast-bridge-and-ros-2-compatibility" class="md-nav__link">
     <span class="md-ellipsis">
       
-        Agnocast Bridge: Why Other Nodes Are Not Affected
+        Agnocast Bridge and ROS 2 compatibility
       
     </span>
   </a>
@@ -9256,7 +9256,7 @@
 </ul>
 <p>In other words, users who build with <code>ENABLE_AGNOCAST=0</code> are not affected at all, and backward compatibility is maintained (see Part 2 Section 2 for details).</p>
 <p> </p>
-<h3 id="agnocast-bridge-why-other-nodes-are-not-affected">Agnocast Bridge: Why Other Nodes Are Not Affected<a class="headerlink" href="#agnocast-bridge-why-other-nodes-are-not-affected" title="Permanent link">#</a></h3>
+<h3 id="agnocast-bridge-and-ros-2-compatibility">Agnocast Bridge and ROS 2 compatibility<a class="headerlink" href="#agnocast-bridge-and-ros-2-compatibility" title="Permanent link">#</a></h3>
 <p>Another important prerequisite when reviewing Agnocast-related PRs is the existence of the <strong>Agnocast Bridge</strong>.</p>
 <p>The <a href="https://autowarefoundation.github.io/agnocast_doc/main/migration-guide/bridge/">Agnocast Bridge</a> automatically forwards messages bidirectionally between Agnocast nodes and standard ROS 2 nodes:</p>
 <ul>
@@ -9267,16 +9267,7 @@
 </ul>
 <p>Message circulation (echo-back) is automatically prevented by the Bridge's internal logic.</p>
 <p> </p>
-<p><strong>This means:</strong></p>
-<ul>
-<li>Even if Agnocast is applied to a node, communication with neighboring nodes that still use standard ROS 2 will not be disrupted, as the Bridge automatically mediates</li>
-</ul>
-<ul>
-<li><strong>During review, there is no need to check whether connected nodes have been adapted for Agnocast</strong></li>
-</ul>
-<ul>
-<li>Each node can be independently adapted for Agnocast</li>
-</ul>
+<p>You can migrate one node at a time. By default, the Agnocast 3.0.0 bridge uses the QoS settings of the Agnocast publishers and subscribers it represents. Check compatibility with connected ROS 2 nodes in both directions, just as you would in ROS 2.</p>
 <p> </p>
 <hr>
 <p> </p>
@@ -9356,10 +9347,6 @@ colcon<span class="w"> </span>build<span class="w"> </span>--symlink-install<spa
 rm<span class="w"> </span>-rf<span class="w"> </span>build/autoware_agnocast_wrapper<span class="w"> </span>install/autoware_agnocast_wrapper
 rm<span class="w"> </span>-rf<span class="w"> </span>build/&lt;target_package&gt;<span class="w"> </span>install/&lt;target_package&gt;
 
-<span class="c1"># For Agnocast/ROS2 bridge setup</span>
-sudo<span class="w"> </span>sysctl<span class="w"> </span>-w<span class="w"> </span>fs.mqueue.msg_max<span class="o">=</span><span class="m">256</span>
-sudo<span class="w"> </span>sysctl<span class="w"> </span>-w<span class="w"> </span>fs.mqueue.queues_max<span class="o">=</span><span class="m">1024</span>
-
 colcon<span class="w"> </span>build<span class="w"> </span>--symlink-install<span class="w"> </span>--packages-select<span class="w"> </span>autoware_agnocast_wrapper<span class="w"> </span>&lt;target_package&gt;
 
 <span class="nb">export</span><span class="w"> </span><span class="nv">ENABLE_AGNOCAST</span><span class="o">=</span><span class="m">0</span><span class="w">  </span><span class="c1"># Fall back to ROS 2 at runtime</span>
@@ -9376,15 +9363,11 @@ colcon<span class="w"> </span>build<span class="w"> </span>--symlink-install<spa
 <p>Verify that Agnocast communication works correctly. Requires Agnocast environment setup (see below).</p>
 <div class="highlight"><pre><span></span><code><span class="nb">export</span><span class="w"> </span><span class="nv">ENABLE_AGNOCAST</span><span class="o">=</span><span class="m">1</span>
 
-<span class="c1"># You can skip this if you have already done these above.</span>
-sudo<span class="w"> </span>sysctl<span class="w"> </span>-w<span class="w"> </span>fs.mqueue.msg_max<span class="o">=</span><span class="m">256</span>
-sudo<span class="w"> </span>sysctl<span class="w"> </span>-w<span class="w"> </span>fs.mqueue.queues_max<span class="o">=</span><span class="m">1024</span>
-
 colcon<span class="w"> </span>build<span class="w"> </span>--symlink-install<span class="w"> </span>--packages-select<span class="w"> </span>&lt;target_package&gt;
 <span class="c1"># Run with ENABLE_AGNOCAST=1</span>
 </code></pre></div>
 <ul class="task-list">
-<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled><span class="task-list-indicator"></span></label> <code>ros2 topic list_agnocast</code> shows <code>(Agnocast enabled)</code> for the target topic</li>
+<li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled><span class="task-list-indicator"></span></label> <code>ros2 topic list_agnocast</code> shows <code>(Agnocast enabled)</code> or <code>(Agnocast enabled, bridged)</code> for the target topic</li>
 </ul>
 <ul class="task-list">
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled><span class="task-list-indicator"></span></label> <code>ros2 topic info_agnocast /target_topic</code> shows expected Agnocast Publisher/Subscriber counts</li>
@@ -9393,38 +9376,19 @@ colcon<span class="w"> </span>build<span class="w"> </span>--symlink-install<spa
 <li class="task-list-item"><label class="task-list-control"><input type="checkbox" disabled><span class="task-list-indicator"></span></label> Subscriber-side callbacks are working correctly</li>
 </ul>
 <p> </p>
-<blockquote>
-<p><strong>Regarding <code>ros2 topic echo</code> / <code>ros2 topic hz</code>:</strong></p>
-<p>These commands are generally usable for Agnocast topics thanks to the Bridge feature.</p>
-<p>However, when all subscribers for a topic have been converted to Agnocast, the Bridge may not yet have been created when <code>ros2 topic echo</code> connects, causing it to time out before being recognized as a ROS 2 subscriber.</p>
-<p>In such cases, use the <code>ros2 topic list_agnocast</code> / <code>ros2 topic info_agnocast</code> commands, or directly verify subscriber-side callback behavior.</p>
-<p>Native commands such as <code>ros2 topic echo_agnocast</code> are planned for future release.</p>
-</blockquote>
+<p>Agnocast 3.0.0 bridges topics by default, so you can use <code>ros2 topic echo</code> and <code>ros2 topic hz</code>. If the bridge waits for a ROS 2 subscriber, use <code>ros2 topic echo_agnocast /target_topic</code> or <code>ros2 topic hz_agnocast /target_topic</code> to start it.</p>
 <p> </p>
 <h4 id="agnocast-environment-prerequisites">Agnocast Environment Prerequisites<a class="headerlink" href="#agnocast-environment-prerequisites" title="Permanent link">#</a></h4>
-<p>To perform verification item 3, the following Agnocast environment is required:</p>
-<p> </p>
-<p><strong>Agnocast kernel module check:</strong></p>
-<div class="highlight"><pre><span></span><code>$<span class="w"> </span>lsmod<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>agnocast
-agnocast<span class="w">              </span><span class="m">835584</span><span class="w">  </span><span class="m">0</span>
+<p>For item 3, use the Agnocast version pinned in your workspace. Autoware uses <code>core/agnocast</code> in <code>repositories/autoware.repos</code>. Core's downstream builds use <code>middleware/external/agnocast</code> in <code>packages_above.repos</code>.</p>
+<p>On Ubuntu, follow the <a href="https://autowarefoundation.github.io/agnocast_doc/main/environment-setup/">Agnocast setup guide</a> to add the PPA and install the kernel headers. Stop any running Agnocast processes before upgrading.</p>
+<p>If you use a container, install the kernel module on the host and the heaphook in the container. For a native installation, install both packages together.</p>
+<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>agnocast-kmod-v3.0.0<span class="w"> </span>agnocast-heaphook-v3.0.0
 </code></pre></div>
-<p>If not shown:</p>
-<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>add-apt-repository<span class="w"> </span>ppa:t4-system-software/agnocast
-sudo<span class="w"> </span>apt<span class="w"> </span>update
-sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>agnocast-kmod-v2.3<span class="w">  </span><span class="c1"># Match the version in autoware.repos</span>
-sudo<span class="w"> </span>modprobe<span class="w"> </span>agnocast
+<p>On first install, run <code>sudo modprobe agnocast</code> on the host. If an older module is loaded, <a href="https://autowarefoundation.github.io/agnocast_doc/main/environment-setup/upgrading/#3-reload-the-kernel-module">reload the module</a>.</p>
+<p>Build the Agnocast ROS packages, including <code>ros2agnocast</code>, and rebuild all packages that use Agnocast. Source the workspace and check the versions.</p>
+<div class="highlight"><pre><span></span><code>ros2<span class="w"> </span>agnocast<span class="w"> </span>-v
 </code></pre></div>
-<p> </p>
-<p><strong>Agnocast heaphook check:</strong></p>
-<div class="highlight"><pre><span></span><code>ls<span class="w"> </span>/opt/ros/humble/lib/libagnocast_heaphook.so
-</code></pre></div>
-<p>If not found:</p>
-<div class="highlight"><pre><span></span><code>sudo<span class="w"> </span>apt<span class="w"> </span>install<span class="w"> </span>agnocast-heaphook-v2.3<span class="w">  </span><span class="c1"># Match the version in autoware.repos</span>
-</code></pre></div>
-<p> </p>
-<blockquote>
-<p>The version can be found in the <code>middleware/external/agnocast</code> section of <a href="https://github.com/autowarefoundation/autoware/blob/main/repositories/autoware.repos"><code>autoware.repos</code></a>. For instructions on building and installing from source, see the <a href="https://autowarefoundation.github.io/agnocast_doc/main/environment-setup/">Agnocast Environment Setup guide</a>.</p>
-</blockquote>
+<p>Confirm that the kernel module, <code>agnocastlib</code>, heaphook and <code>ros2agnocast</code> all report <code>3.0.0</code>. The command can exit successfully even when the versions differ. If your launch file sets <code>LD_PRELOAD</code> only for the nodes, the CLI can warn that the heaphook is missing from its own <code>LD_PRELOAD</code>.</p>
 <p> </p>
 <hr>
 <p> </p>
