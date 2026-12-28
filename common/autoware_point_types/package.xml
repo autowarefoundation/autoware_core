@@ -23,7 +23,6 @@
   <depend>ament_cmake_xmllint</depend>
   <depend>libpcl-all-dev</depend>
   <depend>pcl_ros</depend>
-  <depend>point_cloud_msg_wrapper</depend>
   <depend>point_cloud_view</depend>
   <depend>sensor_msgs</depend>
 

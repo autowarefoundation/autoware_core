@@ -15,19 +15,17 @@
 #ifndef AUTOWARE__POINT_TYPES__TYPES_HPP_
 #define AUTOWARE__POINT_TYPES__TYPES_HPP_
 
-#include <point_cloud_msg_wrapper/point_cloud_msg_wrapper.hpp>
-
 #include <pcl/point_types.h>
 
 #include <algorithm>
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <tuple>
 
 namespace autoware::point_types
 {
@@ -180,36 +178,6 @@ enum class PointXYZIRCAEDTIndex {
   TimeStamp
 };
 
-LIDAR_UTILS__DEFINE_FIELD_GENERATOR_FOR_MEMBER(azimuth);
-LIDAR_UTILS__DEFINE_FIELD_GENERATOR_FOR_MEMBER(elevation);
-LIDAR_UTILS__DEFINE_FIELD_GENERATOR_FOR_MEMBER(distance);
-LIDAR_UTILS__DEFINE_FIELD_GENERATOR_FOR_MEMBER(return_type);
-LIDAR_UTILS__DEFINE_FIELD_GENERATOR_FOR_MEMBER(time_stamp);
-
-LIDAR_UTILS__DEFINE_FIELD_GENERATOR_FOR_MEMBER(channel);
-
-using PointXYZIRCGenerator = std::tuple<
-  point_cloud_msg_wrapper::field_x_generator, point_cloud_msg_wrapper::field_y_generator,
-  point_cloud_msg_wrapper::field_z_generator, point_cloud_msg_wrapper::field_intensity_generator,
-  field_return_type_generator, field_channel_generator>;
-
-using PointXYZIRCTGenerator = std::tuple<
-  point_cloud_msg_wrapper::field_x_generator, point_cloud_msg_wrapper::field_y_generator,
-  point_cloud_msg_wrapper::field_z_generator, point_cloud_msg_wrapper::field_intensity_generator,
-  field_return_type_generator, field_channel_generator, field_time_stamp_generator>;
-
-using PointXYZIRADRTGenerator = std::tuple<
-  point_cloud_msg_wrapper::field_x_generator, point_cloud_msg_wrapper::field_y_generator,
-  point_cloud_msg_wrapper::field_z_generator, point_cloud_msg_wrapper::field_intensity_generator,
-  point_cloud_msg_wrapper::field_ring_generator, field_azimuth_generator, field_distance_generator,
-  field_return_type_generator, field_time_stamp_generator>;
-
-using PointXYZIRCAEDTGenerator = std::tuple<
-  point_cloud_msg_wrapper::field_x_generator, point_cloud_msg_wrapper::field_y_generator,
-  point_cloud_msg_wrapper::field_z_generator, point_cloud_msg_wrapper::field_intensity_generator,
-  field_return_type_generator, field_channel_generator, field_azimuth_generator,
-  field_elevation_generator, field_distance_generator, field_time_stamp_generator>;
-
 /**
  * @brief Classification labels for point cloud segmentation, stored in PointXYZCPE::class_id.
  */
@@ -324,15 +292,6 @@ struct PointXYZCPE
 };
 
 enum class PointXYZCPEIndex { X, Y, Z, ClassId, Probability, Entropy };
-
-LIDAR_UTILS__DEFINE_FIELD_GENERATOR_FOR_MEMBER(class_id);
-LIDAR_UTILS__DEFINE_FIELD_GENERATOR_FOR_MEMBER(probability);
-LIDAR_UTILS__DEFINE_FIELD_GENERATOR_FOR_MEMBER(entropy);
-
-using PointXYZCPEFieldGenerator = std::tuple<
-  point_cloud_msg_wrapper::field_x_generator, point_cloud_msg_wrapper::field_y_generator,
-  point_cloud_msg_wrapper::field_z_generator, field_class_id_generator, field_probability_generator,
-  field_entropy_generator>;
 
 }  // namespace autoware::point_types
 
