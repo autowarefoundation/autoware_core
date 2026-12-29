@@ -53,6 +53,18 @@ You can designate yaml file with `-y` option as follows.
 ros2 run autoware_vehicle_info_utils min_turning_radius_calculator.py -y <path-to-yaml>
 ```
 
+## Vehicle kinematics
+
+Include `autoware/vehicle_info_utils/vehicle_kinematics.hpp` and call
+`autoware::vehicle_kinematics::from_vehicle_info(info)` to copy the wheel base,
+maximum steering angle, tread, and overhangs into `AckermannParams`.
+Use these parameters with the conversions, prediction, and footprint functions
+in `autoware_vehicle_kinematics`. The adapter does not clamp or validate fields.
+
+The three `VehicleInfo::calc*` curvature/steering methods delegate to that library.
+`calcCurvatureFromSteerAngle` additionally retains its existing error log and
+NaN result for wheel bases below `1e-6` meters.
+
 ## Assumptions / Known limits
 
 TBD.

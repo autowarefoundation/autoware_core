@@ -20,6 +20,7 @@
 
   <depend>autoware_utils_geometry</depend>
   <depend>autoware_utils_rclcpp</depend>
+  <depend>autoware_vehicle_kinematics</depend>
   <depend>geometry_msgs</depend>
   <depend>rclcpp</depend>
 

@@ -7,6 +7,7 @@ autoware_package()
 ament_auto_add_library(vehicle_info_utils SHARED
   src/vehicle_info.cpp
   src/vehicle_info_utils.cpp
+  src/vehicle_kinematics.cpp
 )
 
 if(BUILD_TESTING)
@@ -20,7 +21,10 @@ if(BUILD_TESTING)
   )
 
   # Pure (no-ROS) unit tests for the vehicle_info free functions and VehicleInfo methods.
-  ament_auto_add_gtest(test_vehicle_info test/test_vehicle_info.cpp)
+  ament_auto_add_gtest(test_vehicle_info
+    test/test_vehicle_info.cpp
+    test/test_vehicle_kinematics.cpp
+  )
 
   target_link_libraries(test_vehicle_info
     vehicle_info_utils

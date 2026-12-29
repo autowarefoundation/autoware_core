@@ -21,6 +21,7 @@
 #include "autoware/velocity_smoother/trajectory_utils.hpp"
 
 #include <autoware/agnocast_wrapper/node.hpp>
+#include <autoware/vehicle_kinematics/ackermann.hpp>
 #include <autoware_utils_geometry/geometry.hpp>
 #include <autoware_utils_math/unit_conversion.hpp>
 
@@ -385,6 +386,8 @@ TrajectoryPoints SmootherBase::applySteeringRateLimit(
   // Step1. Calculate curvature assuming the trajectory points interval is constant.
   const auto curvature_v = trajectory_utils::calcTrajectoryCurvatureFrom3Points(output, idx_dist);
 
+  const vehicle_kinematics::AckermannParams kinematics_params{base_param_.wheel_base};
+
   // Step2. Calculate steer rate for each trajectory point.
   std::vector<double> steer_rate_velocity_ratio_arr(output.size());
   for (size_t i = 0; i < output.size() - 1; i++) {
@@ -393,8 +396,10 @@ TrajectoryPoints SmootherBase::applySteeringRateLimit(
     auto & steer_back = output.at(i).front_wheel_angle_rad;
 
     // calculate the just 2 steering angle
-    steer_front = static_cast<float>(std::atan(base_param_.wheel_base * curvature_v.at(i + 1)));
-    steer_back = static_cast<float>(std::atan(base_param_.wheel_base * curvature_v.at(i)));
+    steer_front = static_cast<float>(
+      vehicle_kinematics::steer_angle_from_curvature(kinematics_params, curvature_v.at(i + 1)));
+    steer_back = static_cast<float>(
+      vehicle_kinematics::steer_angle_from_curvature(kinematics_params, curvature_v.at(i)));
 
     const auto steering_diff = std::fabs(steer_front - steer_back);
 
