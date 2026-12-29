@@ -192,6 +192,12 @@ if(BUILD_TESTING)
   )
   target_link_libraries(test_map_update_module ${PROJECT_NAME} ${PCL_LIBRARIES})
 
+  # The derivatives of the ndt_omp score against finite differences.
+  ament_auto_add_gtest(test_multigrid_ndt_omp
+    test/test_multigrid_ndt_omp.cpp
+  )
+  target_link_libraries(test_multigrid_ndt_omp multigrid_ndt_omp ${PCL_LIBRARIES})
+
   # The OMP backend against ndt_omp, and its copies.
   ament_auto_add_gtest(test_omp_ndt_backend
     test/test_omp_ndt_backend.cpp
