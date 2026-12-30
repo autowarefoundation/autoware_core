@@ -488,6 +488,28 @@ TEST_F(GroundFilterRadialTest, ClassifyPointFollowLogic)
   EXPECT_NEAR(out_cloud.points[0].z, 2.0f, near_tol);
 }
 
+// TEST 4. A cloud that contains only ground gives an empty output cloud.
+// This test creates a simple point cloud with 2 points on the ground: (3, 0, 0) and (4, 0, 0).
+TEST_F(GroundFilterRadialTest, GroundOnlyCloudGivesEmptyOutput)
+{
+  autoware::point_types::PointXYZIRC pA, pB;
+  pA.x = 3.0f;
+  pA.y = 0.0f;
+  pA.z = 0.0f;
+  pB.x = 4.0f;
+  pB.y = 0.0f;
+  pB.z = 0.0f;
+
+  auto cloud = create_point_cloud({pA, pB});
+  auto result = filter_->filter(cloud);
+
+  // Expect filter to succeed
+  ASSERT_TRUE(result.has_value()) << result.error();
+
+  EXPECT_EQ(result.value().width, 0U);
+  EXPECT_TRUE(result.value().data.empty());
+}
+
 int main(int argc, char ** argv)
 {
   ::testing::InitGoogleTest(&argc, argv);

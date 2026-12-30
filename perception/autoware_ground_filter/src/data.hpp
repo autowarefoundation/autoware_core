@@ -19,6 +19,9 @@
 
 #include <pcl_conversions/pcl_conversions.h>
 
+#include <cstddef>
+#include <cstdint>
+
 namespace autoware::ground_filter
 {
 using PointCloud2ConstPtr = sensor_msgs::msg::PointCloud2::ConstSharedPtr;
@@ -46,12 +49,17 @@ public:
     data_offset_initialized_ = true;
   }
 
+  // Takes the data pointer instead of the message because PointCloud2::data is a rosidl::Buffer
+  // since ROS 2 Lyrical, which checks its backend on every element access.
   inline void getPoint(
-    const PointCloud2ConstPtr & input, const size_t data_index, pcl::PointXYZ & point) const
+    const uint8_t * const data, const size_t data_index, pcl::PointXYZ & point) const
   {
-    point.x = *reinterpret_cast<const float *>(&input->data[data_index + data_offset_x_]);
-    point.y = *reinterpret_cast<const float *>(&input->data[data_index + data_offset_y_]);
-    point.z = *reinterpret_cast<const float *>(&input->data[data_index + data_offset_z_]);
+    // cppcheck-suppress invalidPointerCast
+    point.x = *reinterpret_cast<const float *>(data + data_index + data_offset_x_);
+    // cppcheck-suppress invalidPointerCast
+    point.y = *reinterpret_cast<const float *>(data + data_index + data_offset_y_);
+    // cppcheck-suppress invalidPointerCast
+    point.z = *reinterpret_cast<const float *>(data + data_index + data_offset_z_);
   }
 
 private:
