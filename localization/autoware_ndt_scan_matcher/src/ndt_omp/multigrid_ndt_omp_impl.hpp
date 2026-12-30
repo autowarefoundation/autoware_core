@@ -456,18 +456,28 @@ double MultiGridNormalDistributionsTransform<PointSource, PointTarget>::computeD
     auto & score_gradient_pt = score_gradients[tid];
     auto & hessian_pt = hessians[tid];
 
+    // Derivatives of the score of this point w.r.t. x_k'. The derivatives of x_k' w.r.t. the
+    // transform vector are the same for all voxels, so they are applied once, after the loop.
+    Eigen::Vector3d cartesian_gradient = Eigen::Vector3d::Zero();
+    Eigen::Matrix3d cartesian_hessian = Eigen::Matrix3d::Zero();
+
+    // Update score, line 19 in Algorithm 2, according to Equation 6.10 [Magnusson 2009]
     for (auto & cell : neighborhood) {
-      // Update score, gradient and hessian, lines 19-21 in Algorithm 2, according to
-      // Equations 6.10, 6.12 and 6.13, respectively [Magnusson 2009]
-      double score_pt = updateDerivatives(
-        score_gradient_pt, hessian_pt, point_gradient, point_hessian, x_trans - cell->getMean(),
-        cell->getInverseCov(), compute_hessian);
+      double score_pt = updateCartesianDerivatives(
+        cartesian_gradient, cartesian_hessian, x_trans - cell->getMean(), cell->getInverseCov(),
+        compute_hessian);
       sum_score_pt += score_pt;
 
       if (score_pt > nearest_voxel_score_pt) {
         nearest_voxel_score_pt = score_pt;
       }
     }
+
+    // Update gradient and hessian, lines 20-21 in Algorithm 2, according to Equations 6.12
+    // and 6.13, respectively [Magnusson 2009]
+    updateDerivatives(
+      score_gradient_pt, hessian_pt, cartesian_gradient, cartesian_hessian, point_gradient,
+      point_hessian, compute_hessian);
 
     ++found_neighborhood_voxel_nums[tid];
 
@@ -663,21 +673,18 @@ void MultiGridNormalDistributionsTransform<PointSource, PointTarget>::computePoi
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 template <typename PointSource, typename PointTarget>
-double MultiGridNormalDistributionsTransform<PointSource, PointTarget>::updateDerivatives(
-  Eigen::Matrix<double, 6, 1> & score_gradient, Eigen::Matrix<double, 6, 6> & hessian,
-  const Eigen::Matrix<double, 4, 6> & point_gradient,
-  const Eigen::Matrix<double, 24, 6> & point_hessian, const Eigen::Vector3d & x_trans,
-  const Eigen::Matrix3d & c_inv, bool compute_hessian) const
+double MultiGridNormalDistributionsTransform<PointSource, PointTarget>::updateCartesianDerivatives(
+  Eigen::Vector3d & cartesian_gradient, Eigen::Matrix3d & cartesian_hessian,
+  const Eigen::Vector3d & x_trans, const Eigen::Matrix3d & c_inv, bool compute_hessian) const
 {
-  Eigen::Matrix<double, 1, 4> x_trans4(x_trans[0], x_trans[1], x_trans[2], 0.0f);
-  Eigen::Matrix4d c_inv4 = Eigen::Matrix4d::Zero();
-
-  c_inv4.topLeftCorner(3, 3) = c_inv;
+  // (x_k' - mu_k)^T Sigma_k^-1 as a column vector. The inverse covariance is not exactly symmetric,
+  // because the covariance is computed from map coordinates.
+  const Eigen::Vector3d c_inv_x = c_inv.transpose() * x_trans;
 
   // e^(-d_2/2 * (x_k - mu_k)^T Sigma_k^-1 (x_k - mu_k)) Equation 6.9 [Magnusson 2009]
-  double e_x_cov_x = exp(-gauss_d2_ * x_trans4.dot(x_trans4 * c_inv4) * 0.5f);
+  double e_x_cov_x = exp(-gauss_d2_ * x_trans.dot(c_inv_x) * 0.5);
   // Calculate probability of transformed points existence, Equation 6.9 [Magnusson 2009]
-  double score_inc = -gauss_d1_ * e_x_cov_x;
+  const double score_inc = -gauss_d1_ * e_x_cov_x;
 
   e_x_cov_x = gauss_d2_ * e_x_cov_x;
 
@@ -687,36 +694,47 @@ double MultiGridNormalDistributionsTransform<PointSource, PointTarget>::updateDe
   // Reusable portion of Equation 6.12 and 6.13 [Magnusson 2009]
   e_x_cov_x *= gauss_d1_;
 
-  Eigen::Matrix<double, 4, 6> c_inv4_x_point_gradient4 = c_inv4 * point_gradient;
-  Eigen::Matrix<double, 6, 1> x_trans4_dot_c_inv4_x_point_gradient4 =
-    x_trans4 * c_inv4_x_point_gradient4;
-
-  score_gradient.noalias() += (e_x_cov_x * x_trans4_dot_c_inv4_x_point_gradient4).cast<double>();
-
+  cartesian_gradient += e_x_cov_x * c_inv_x;
   if (compute_hessian) {
-    Eigen::Matrix<double, 1, 4> x_trans4_x_c_inv4 = x_trans4 * c_inv4;
-    Eigen::Matrix<double, 6, 6> point_gradient4_colj_dot_c_inv4_x_point_gradient4_col_i =
-      point_gradient.transpose() * c_inv4_x_point_gradient4;
-    Eigen::Matrix<double, 6, 1> x_trans4_dot_c_inv4_x_ext_point_hessian_4ij;
-
-    for (int i = 0; i < 6; ++i) {
-      // Sigma_k^-1 d(T(x,p))/dpi, Reusable portion of Equation 6.12 and 6.13 [Magnusson 2009]
-      // Update gradient, Equation 6.12 [Magnusson 2009]
-      x_trans4_dot_c_inv4_x_ext_point_hessian_4ij.noalias() =
-        x_trans4_x_c_inv4 * point_hessian.block<4, 6>(i * 4, 0);
-
-      for (int j = 0; j < hessian.cols(); j++) {
-        // Update hessian, Equation 6.13 [Magnusson 2009]
-        hessian(i, j) +=
-          e_x_cov_x * (-gauss_d2_ * x_trans4_dot_c_inv4_x_point_gradient4(i) *
-                         x_trans4_dot_c_inv4_x_point_gradient4(j) +
-                       x_trans4_dot_c_inv4_x_ext_point_hessian_4ij(j) +
-                       point_gradient4_colj_dot_c_inv4_x_point_gradient4_col_i(j, i));
-      }
-    }
+    cartesian_hessian +=
+      e_x_cov_x * (c_inv.transpose() - gauss_d2_ * c_inv_x * c_inv_x.transpose());
   }
 
   return (score_inc);
+}
+
+//////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+template <typename PointSource, typename PointTarget>
+void MultiGridNormalDistributionsTransform<PointSource, PointTarget>::updateDerivatives(
+  Eigen::Matrix<double, 6, 1> & score_gradient, Eigen::Matrix<double, 6, 6> & hessian,
+  const Eigen::Vector3d & cartesian_gradient, const Eigen::Matrix3d & cartesian_hessian,
+  const Eigen::Matrix<double, 4, 6> & point_gradient,
+  const Eigen::Matrix<double, 24, 6> & point_hessian, bool compute_hessian) const
+{
+  // The Jacobian of Equation 6.18 is [I | jacobian_rot]
+  const Eigen::Matrix3d jacobian_rot = point_gradient.block<3, 3>(0, 3);
+
+  // Update gradient, Equation 6.12 [Magnusson 2009]
+  score_gradient.head<3>() += cartesian_gradient;
+  score_gradient.tail<3>() += jacobian_rot.transpose() * cartesian_gradient;
+
+  if (compute_hessian) {
+    // Update hessian, Equation 6.13 [Magnusson 2009]. As cartesian_hessian is not exactly
+    // symmetric, the bottom left block is not the transpose of the top right block.
+    const Eigen::Matrix3d hessian_rot = cartesian_hessian * jacobian_rot;
+    hessian.topLeftCorner<3, 3>() += cartesian_hessian;
+    hessian.topRightCorner<3, 3>() += hessian_rot;
+    hessian.bottomLeftCorner<3, 3>() += jacobian_rot.transpose() * cartesian_hessian;
+    hessian.bottomRightCorner<3, 3>() += jacobian_rot.transpose() * hessian_rot;
+
+    // The second derivatives of the transformation are zero except for a pair of angles,
+    // Equation 6.20 [Magnusson 2009]
+    for (int i = 3; i < 6; ++i) {
+      for (int j = 3; j < 6; ++j) {
+        hessian(i, j) += cartesian_gradient.dot(point_hessian.block<3, 1>(4 * i, j));
+      }
+    }
+  }
 }
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

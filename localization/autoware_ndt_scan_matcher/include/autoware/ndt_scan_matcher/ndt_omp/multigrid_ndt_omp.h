@@ -290,19 +290,36 @@ protected:
     PointCloudSource & trans_cloud, Eigen::Matrix<double, 6, 1> & p,
     const PointCloudSourceConstPtr & source, bool compute_hessian = true);
 
-  /** \brief Compute individual point contributions to derivatives of probability function w.r.t.
-   * the transformation vector. \note Equation 6.10, 6.12 and 6.13 [Magnusson 2009]. \param[in,out]
-   * score_gradient the gradient vector of the probability function w.r.t. the transformation vector
-   * \param[in,out] hessian the hessian matrix of the probability function w.r.t. the transformation
-   * vector \param[in] x_trans transformed point minus mean of occupied covariance voxel \param[in]
-   * c_inv covariance of occupied covariance voxel \param[in] compute_hessian flag to calculate
-   * hessian, unnecessary for step calculation.
+  /** \brief Add the contribution of one voxel to the derivatives of probability function w.r.t. a
+   * transformed point.
+   * \note Equation 6.9 and its first and second derivatives [Magnusson 2009].
+   * \param[in,out] cartesian_gradient the gradient vector w.r.t. the transformed point
+   * \param[in,out] cartesian_hessian the hessian matrix w.r.t. the transformed point
+   * \param[in] x_trans transformed point minus mean of occupied covariance voxel
+   * \param[in] c_inv inverse covariance of occupied covariance voxel
+   * \param[in] compute_hessian flag to calculate hessian, unnecessary for step calculation.
+   * \return the score of the point in the voxel
    */
-  double updateDerivatives(
+  double updateCartesianDerivatives(
+    Eigen::Vector3d & cartesian_gradient, Eigen::Matrix3d & cartesian_hessian,
+    const Eigen::Vector3d & x_trans, const Eigen::Matrix3d & c_inv, bool compute_hessian) const;
+
+  /** \brief Add the contribution of one point to the derivatives of probability function w.r.t. the
+   * transformation vector, by the chain rule.
+   * \note Equation 6.12 and 6.13 [Magnusson 2009].
+   * \param[in,out] score_gradient the gradient vector w.r.t. the transformation vector
+   * \param[in,out] hessian the hessian matrix w.r.t. the transformation vector
+   * \param[in] cartesian_gradient the gradient vector w.r.t. the transformed point
+   * \param[in] cartesian_hessian the hessian matrix w.r.t. the transformed point
+   * \param[in] point_gradient the first derivatives of the transformed point, Equation 6.18
+   * \param[in] point_hessian the second derivatives of the transformed point, Equation 6.20
+   * \param[in] compute_hessian flag to calculate hessian, unnecessary for step calculation.
+   */
+  void updateDerivatives(
     Eigen::Matrix<double, 6, 1> & score_gradient, Eigen::Matrix<double, 6, 6> & hessian,
+    const Eigen::Vector3d & cartesian_gradient, const Eigen::Matrix3d & cartesian_hessian,
     const Eigen::Matrix<double, 4, 6> & point_gradient,
-    const Eigen::Matrix<double, 24, 6> & point_hessian, const Eigen::Vector3d & x_trans,
-    const Eigen::Matrix3d & c_inv, bool compute_hessian = true) const;
+    const Eigen::Matrix<double, 24, 6> & point_hessian, bool compute_hessian) const;
 
   /** \brief Precompute angular components of derivatives.
    * \note Equation 6.19 and 6.21 [Magnusson 2009].
