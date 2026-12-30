@@ -63,13 +63,14 @@ void GroundFilter::convert()
   if (time_keeper_) st_ptr = std::make_unique<ScopedTimeTrack>(__func__, *time_keeper_);
 
   const size_t in_cloud_data_size = in_cloud_->data.size();
+  const uint8_t * const in_cloud_data = in_cloud_->data.data();
   const size_t in_cloud_point_step = in_cloud_->point_step;
 
   for (size_t data_index = 0; data_index + in_cloud_point_step <= in_cloud_data_size;
        data_index += in_cloud_point_step) {
     // Get Point
     pcl::PointXYZ input_point;
-    data_accessor_.getPoint(in_cloud_, data_index, input_point);
+    data_accessor_.getPoint(in_cloud_data, data_index, input_point);
     grid_ptr_->addPoint(input_point.x, input_point.y, input_point.z, data_index);
   }
 }
@@ -557,6 +558,7 @@ void GroundFilter::convertPointCloud(
   const auto inv_radial_divider_angle_rad = 1.0f / param_.radial_divider_angle_rad;
 
   const size_t in_cloud_data_size = in_cloud->data.size();
+  const uint8_t * const in_cloud_data = in_cloud->data.data();
   const size_t in_cloud_point_step = in_cloud->point_step;
 
   // Loop through each point in input cloud, assign it to appropriate radial divider
@@ -564,7 +566,7 @@ void GroundFilter::convertPointCloud(
     pcl::PointXYZ input_point;
     for (size_t data_index = 0; data_index + in_cloud_point_step <= in_cloud_data_size;
          data_index += in_cloud_point_step) {
-      data_accessor_.getPoint(in_cloud, data_index, input_point);
+      data_accessor_.getPoint(in_cloud_data, data_index, input_point);
 
       // Distance R in polar coords
       auto radius{static_cast<float>(std::hypot(input_point.x, input_point.y))};
@@ -627,6 +629,8 @@ void GroundFilter::classifyPointCloud(
   pcl::PointXYZ virtual_ground_point(0, 0, 0);
   calcVirtualGroundOrigin(virtual_ground_point);
 
+  const uint8_t * const in_cloud_data = in_cloud->data.data();
+
   // Loop through each radial ordered cloud and classify points
   for (const auto & in_radial_ordered_cloud : in_radial_ordered_clouds) {
     // Init ground/obstacle clusters and previous point variables
@@ -648,7 +652,7 @@ void GroundFilter::classifyPointCloud(
       point_label_curr = pd.point_state;
 
       // Get current point coords from input cloud
-      data_accessor_.getPoint(in_cloud, pd.data_index, point_curr);
+      data_accessor_.getPoint(in_cloud_data, pd.data_index, point_curr);
       if (j == 0) {
         bool is_front_side = (point_curr.x > virtual_ground_point.x);
         prev_gnd_point = (param_.use_virtual_ground_point && is_front_side) ? virtual_ground_point
@@ -803,10 +807,11 @@ void GroundFilter::extractObjectPoints(
   }
 
   size_t output_data_size = 0;
+  uint8_t * const out_data = out_object_cloud.data.data();
+  const uint8_t * const in_data = in_cloud_ptr->data.data();
   for (const auto & idx : in_indices.indices) {
     std::memcpy(
-      &out_object_cloud.data[output_data_size], &in_cloud_ptr->data[idx],
-      in_cloud_ptr->point_step * sizeof(uint8_t));
+      out_data + output_data_size, in_data + idx, in_cloud_ptr->point_step * sizeof(uint8_t));
     output_data_size += in_cloud_ptr->point_step;
   }
 }
