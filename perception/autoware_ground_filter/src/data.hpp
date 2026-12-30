@@ -54,8 +54,11 @@ public:
   inline void getPoint(
     const uint8_t * const data, const size_t data_index, pcl::PointXYZ & point) const
   {
+    // cppcheck-suppress invalidPointerCast
     point.x = *reinterpret_cast<const float *>(data + data_index + data_offset_x_);
+    // cppcheck-suppress invalidPointerCast
     point.y = *reinterpret_cast<const float *>(data + data_index + data_offset_y_);
+    // cppcheck-suppress invalidPointerCast
     point.z = *reinterpret_cast<const float *>(data + data_index + data_offset_z_);
   }
 
