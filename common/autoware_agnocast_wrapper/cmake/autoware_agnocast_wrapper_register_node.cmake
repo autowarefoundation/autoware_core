@@ -49,8 +49,8 @@
 # Node class requirements:
 #   The PLUGIN's required base class depends on the AGNOCAST_EXECUTOR type:
 #   - AgnocastOnly* executors  -> PLUGIN must inherit from autoware::agnocast_wrapper::Node
-#   - Other agnocast executors -> PLUGIN can be any rclcpp::Node-compatible class
-#   The generated template enforces this via if constexpr at compile time.
+#   - Other agnocast executors -> PLUGIN must inherit from rclcpp::Node
+#   The generated template does not check this, so a wrong pair compiles.
 #
 # Generated targets:
 #   When ENABLE_AGNOCAST=1 (agnocast mode):
