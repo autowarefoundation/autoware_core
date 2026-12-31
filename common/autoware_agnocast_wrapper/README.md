@@ -212,12 +212,10 @@ an rclcpp executor to fall back to when Agnocast is off.
 `autoware_agnocast_wrapper_register_node()` fills the flag in and generates that fallback; a main that
 has to serve both modes belongs to that macro rather than being hand-written.
 
-At `ENABLE_AGNOCAST=1` a node deriving from `agnocast_wrapper::Node` needs the agnocast context even
-when the executable does not bring it up, because it spins agnocast-only executors internally — for the
-`use_sim_time` clock thread, and for a tf listener with `spin_thread`. Until
-[agnocast#1517](https://github.com/autowarefoundation/agnocast/pull/1517) brings that context up
-lazily, such a node aborts at construction unless the executable is registered with an `AgnocastOnly*`
-executor.
+At `ENABLE_AGNOCAST=1` a node deriving from `agnocast_wrapper::Node` is an `agnocast::Node`, which
+requires the agnocast context, so register it with an `AgnocastOnly*` executor. With any other executor
+only the rclcpp context comes up, and the process exits as soon as the node spins an agnocast-only
+executor internally — for the `use_sim_time` clock thread, or for a tf listener with `spin_thread`.
 
 #### Publisher API
 
@@ -327,14 +325,14 @@ autoware_agnocast_wrapper_register_node(my_node_component
 
 **Node class requirements:**
 
-The required PLUGIN base class depends on the `AGNOCAST_EXECUTOR` type. The generated template enforces this via `if constexpr` at compile time:
+The required PLUGIN base class depends on the `AGNOCAST_EXECUTOR` type. The generated template does not check it, so a wrong pair compiles:
 
-| AGNOCAST_EXECUTOR         | Required PLUGIN base class          |
-| ------------------------- | ----------------------------------- |
-| `AgnocastOnly*` executors | `autoware::agnocast_wrapper::Node`  |
-| Other agnocast executors  | Any `rclcpp::Node`-compatible class |
+| AGNOCAST_EXECUTOR         | Required PLUGIN base class         |
+| ------------------------- | ---------------------------------- |
+| `AgnocastOnly*` executors | `autoware::agnocast_wrapper::Node` |
+| Other agnocast executors  | `rclcpp::Node`                     |
 
-Non-`AgnocastOnly` executors use `NodeInstanceWrapper::get_node_base_interface()` directly, which works with any node type (`rclcpp::Node`, `agnocast_wrapper::Node`, etc.) without requiring a cast. `AgnocastOnly` executors require `get_agnocast_node()`, which is only available on `autoware::agnocast_wrapper::Node`.
+Non-`AgnocastOnly` executors use `NodeInstanceWrapper::get_node_base_interface()` directly, without requiring a cast. Do not register an `agnocast_wrapper::Node` with them (see [Context notes](#context-notes)). `AgnocastOnly` executors require `get_agnocast_node()`, which is only available on `autoware::agnocast_wrapper::Node`.
 
 **Behavior reference:**
 
