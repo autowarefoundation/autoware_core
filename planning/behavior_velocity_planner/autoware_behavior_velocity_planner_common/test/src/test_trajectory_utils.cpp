@@ -15,13 +15,14 @@
 #include "autoware/behavior_velocity_planner_common/utilization/trajectory_utils.hpp"
 #include "autoware/velocity_smoother/smoother/jerk_filtered_smoother.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/trajectory/utils/find_if.hpp>
 #include <autoware/trajectory/utils/pretty_build.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 
 #include <gtest/gtest.h>
 
 #include <memory>
+#include <string>
 #include <vector>
 
 TEST(smoothPath, nominal)
@@ -35,19 +36,20 @@ TEST(smoothPath, nominal)
   rclcpp::NodeOptions options;
   options.arguments(
     {"--ros-args", "--params-file",
-     ament_index_cpp::get_package_share_directory("autoware_behavior_velocity_planner_common") +
+     autoware_utils_system::get_package_share_path("autoware_behavior_velocity_planner_common")
+         .string() +
        "/config/behavior_velocity_planner_common.param.yaml",
      "--params-file",
-     ament_index_cpp::get_package_share_directory("autoware_test_utils") +
+     autoware_utils_system::get_package_share_path("autoware_test_utils").string() +
        "/config/test_vehicle_info.param.yaml",
      "--params-file",
-     ament_index_cpp::get_package_share_directory("autoware_velocity_smoother") +
+     autoware_utils_system::get_package_share_path("autoware_velocity_smoother").string() +
        "/config/default_common.param.yaml",
      "--params-file",
-     ament_index_cpp::get_package_share_directory("autoware_velocity_smoother") +
+     autoware_utils_system::get_package_share_path("autoware_velocity_smoother").string() +
        "/config/default_velocity_smoother.param.yaml",
      "--params-file",
-     ament_index_cpp::get_package_share_directory("autoware_velocity_smoother") +
+     autoware_utils_system::get_package_share_path("autoware_velocity_smoother").string() +
        "/config/JerkFiltered.param.yaml"});
   auto node = std::make_shared<rclcpp::Node>("test_node", options);
 

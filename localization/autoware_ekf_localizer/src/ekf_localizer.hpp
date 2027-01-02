@@ -171,7 +171,7 @@ public:
   [[nodiscard]] size_t find_closest_delay_time_index(double target_value) const;
 
   void accumulate_delay_time(const double dt);
-  void predict_with_delay(const double dt);
+  void predict_with_delay(const double dt, std::vector<CoreWarning> & warnings_out);
 
   bool measurement_update_pose(
     const PoseWithCovariance & pose, const double t_curr_sec, EKFDiagnosticInfo & pose_diag_info,

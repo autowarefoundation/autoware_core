@@ -23,6 +23,7 @@ After confirming normal operation, ensure that the test target node does not cra
 ## Usage
 
 ```cpp
+#include <autoware_utils_system/get_package_share_path.hpp>
 
 TEST(PlanningModuleInterfaceTest, NodeTestWithExceptionTrajectory)
 {
@@ -33,15 +34,15 @@ TEST(PlanningModuleInterfaceTest, NodeTestWithExceptionTrajectory)
 
   // get package directories for necessary configuration files
   const auto autoware_test_utils_dir =
-    ament_index_cpp::get_package_share_directory("autoware_test_utils");
+    autoware_utils_system::get_package_share_path("autoware_test_utils").string();
   const auto target_node_dir =
-    ament_index_cpp::get_package_share_directory("target_node");
+    autoware_utils_system::get_package_share_path("target_node").string();
 
   // set arguments to get the config file
   node_options.arguments(
     {"--ros-args", "--params-file",
      autoware_test_utils_dir + "/config/test_vehicle_info.param.yaml", "--params-file",
-     autoware_planning_validator_dir + "/config/planning_validator.param.yaml"});
+     target_node_dir + "/config/planning_validator.param.yaml"});
 
   // instantiate the TargetNode with node_options
   auto test_target_node = std::make_shared<TargetNode>(node_options);

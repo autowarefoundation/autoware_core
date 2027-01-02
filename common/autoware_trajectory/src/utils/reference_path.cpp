@@ -43,9 +43,14 @@
 namespace autoware::experimental::trajectory
 {
 
+// The constructors keep these types from being default-constructed. In C++20 a deleted default
+// constructor alone makes the brace initialization below ill-formed.
 struct UserDefinedWaypoint
 {
-  UserDefinedWaypoint() = delete;
+  UserDefinedWaypoint(lanelet::ConstPoint3d point, lanelet::Id defined_lanelet_id)
+  : point(std::move(point)), defined_lanelet_id(defined_lanelet_id)
+  {
+  }
   lanelet::ConstPoint3d point;
   // NOTE(soblin): this point may not exist on defined_lanelet_id
   lanelet::Id defined_lanelet_id;
@@ -55,7 +60,14 @@ using UserDefinedWaypoints = std::vector<UserDefinedWaypoint>;
 
 struct ReferencePoint
 {
-  ReferencePoint() = delete;
+  ReferencePoint(
+    lanelet::ConstPoint3d point, lanelet::Id located_lanelet_id,
+    std::optional<lanelet::Id> next_lanelet_id = std::nullopt)
+  : point(std::move(point)),
+    located_lanelet_id(located_lanelet_id),
+    next_lanelet_id(next_lanelet_id)
+  {
+  }
   lanelet::ConstPoint3d point;
   // NOTE(soblin): this point exists on located_lanelet_id
   lanelet::Id located_lanelet_id;

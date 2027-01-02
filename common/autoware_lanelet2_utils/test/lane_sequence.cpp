@@ -14,17 +14,15 @@
 
 #include "test_case.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/lanelet2_utils/conversion.hpp>
 #include <autoware/lanelet2_utils/lane_sequence.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <range/v3/all.hpp>
 
 #include <gtest/gtest.h>
 #include <lanelet2_core/LaneletMap.h>
 
-#include <filesystem>
 #include <string>
-namespace fs = std::filesystem;
 
 namespace autoware::experimental
 {
@@ -34,9 +32,8 @@ protected:
   void SetUp() override
   {
     const auto test_case_path =
-      std::filesystem::path(
-        ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
-      "test_data" / "test_nn_search_001.yaml";
+      autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") / "test_data" /
+      "test_nn_search_001.yaml";
     const auto test_case_data = autoware::test_utils::load_test_case(test_case_path.string());
 
     lanelet_map_ = lanelet2_utils::load_mgrs_coordinate_map(test_case_data.map_abs_path);

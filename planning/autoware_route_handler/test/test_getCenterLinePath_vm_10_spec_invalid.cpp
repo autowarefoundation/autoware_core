@@ -19,12 +19,12 @@
 #include <autoware/lanelet2_utils/geometry.hpp>
 #include <autoware/trajectory/threshold.hpp>
 #include <autoware_utils_geometry/geometry.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <range/v3/all.hpp>
 
 #include <gtest/gtest.h>
 #include <lanelet2_core/geometry/Lanelet.h>
 
-#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <memory>
@@ -113,7 +113,7 @@ protected:
     using autoware::experimental::lanelet2_utils::load_mgrs_coordinate_map;
     // Load test case
     const auto test_case_path =
-      std::filesystem::path(ament_index_cpp::get_package_share_directory("autoware_trajectory")) /
+      autoware_utils_system::get_package_share_path("autoware_trajectory") /
       "test_data/test_reference_path_invalid_01.yaml";
     const auto test_case_data = autoware::test_utils::load_test_case(test_case_path.string());
     std::cout << "Load map from " << test_case_data.map_abs_path << std::endl;

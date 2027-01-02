@@ -11,24 +11,20 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/lanelet2_utils/conversion.hpp>
 #include <autoware/lanelet2_utils/intersection.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 
 #include <gtest/gtest.h>
 #include <lanelet2_core/LaneletMap.h>
 
-#include <filesystem>
 #include <iostream>
 #include <string>
-
-namespace fs = std::filesystem;
 
 static lanelet::LaneletMapConstPtr set_up_lanelet_map_ptr()
 {
   const auto sample_map_dir =
-    fs::path(ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
-    "sample_map";
+    autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") / "sample_map";
   const auto intersection_crossing_map_path = sample_map_dir / "vm_03/left_hand/lanelet2_map.osm";
 
   lanelet::LaneletMapConstPtr lanelet_map_ptr_ =

@@ -15,6 +15,7 @@
 #include "autoware/planning_test_manager/autoware_planning_test_manager.hpp"
 
 #include <autoware/motion_utils/trajectory/conversion.hpp>
+#include <rclcpp/executors/single_threaded_executor.hpp>
 
 #include <autoware_internal_planning_msgs/msg/path_with_lane_id.hpp>
 #include <autoware_planning_msgs/msg/lanelet_route.hpp>
@@ -133,11 +134,12 @@ size_t PlanningInterfaceTestManager::spinUntilReceived(
   const rclcpp::Node::SharedPtr target_node, const size_t min_count,
   const std::chrono::nanoseconds timeout)
 {
+  rclcpp::executors::SingleThreadedExecutor executor;
   const auto deadline = std::chrono::steady_clock::now() + timeout;
   while (received_topic_num_ < min_count && std::chrono::steady_clock::now() < deadline) {
     autoware::test_utils::spinSomeNodes(test_node_, target_node, 1);
     // A slow target timer can consume the joint spin budget before the receiver gets a turn.
-    rclcpp::spin_some(test_node_);
+    executor.spin_node_some(test_node_);
   }
   return received_topic_num_;
 }

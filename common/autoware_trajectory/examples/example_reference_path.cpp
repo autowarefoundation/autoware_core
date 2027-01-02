@@ -15,7 +15,6 @@
 #include "autoware/trajectory/path_point_with_lane_id.hpp"
 #include "autoware/trajectory/utils/reference_path.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/lanelet2_utils/conversion.hpp>
 #include <autoware/motion_utils/resample/resample.hpp>
 #include <autoware/motion_utils/trajectory/trajectory.hpp>
@@ -23,6 +22,7 @@
 #include <autoware_test_utils/mock_data_parser.hpp>
 #include <autoware_test_utils/visualization.hpp>
 #include <autoware_utils_geometry/geometry.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <range/v3/all.hpp>
 
 #include <geometry_msgs/msg/pose.hpp>
@@ -31,14 +31,12 @@
 #include <pybind11/embed.h>
 #include <pybind11/stl.h>
 
-#include <filesystem>
 #include <iostream>
 #include <limits>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-namespace fs = std::filesystem;
 using namespace autoware::experimental;  // NOLINT
 
 [[maybe_unused]] int main1()
@@ -47,7 +45,7 @@ using namespace autoware::experimental;  // NOLINT
   auto [fig, axes] = plt.subplots(1, 1);
 
   const auto sample_map_dir =
-    fs::path(ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
+    autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") /
     "sample_map/vm_01_10-12/dense_centerline";
   const std::vector<lanelet::Id> ids = {140, 137, 136, 138, 139, 135};
   const auto ego_pose =
@@ -108,8 +106,7 @@ using namespace autoware::experimental;  // NOLINT
   auto [fig, axes] = plt.subplots(1, 1);
 
   const auto sample_map_dir =
-    fs::path(ament_index_cpp::get_package_share_directory("autoware_test_utils")) /
-    "test_map/overlap";
+    autoware_utils_system::get_package_share_path("autoware_test_utils") / "test_map/overlap";
   const std::vector<lanelet::Id> ids = {609, 610, 612, 611, 613};
   const auto ego_pose =
     geometry_msgs::build<geometry_msgs::msg::Pose>()
@@ -176,8 +173,8 @@ inline TestCaseFormat1 load_test_case_format1(const YAML::Node & node)
 {
   const auto map_rel_path = node["map_rel_path"].as<std::string>();
   const auto map_abs_path =
-    std::filesystem::path(ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
-    "sample_map" / map_rel_path;
+    autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") / "sample_map" /
+    map_rel_path;
   int cnt = 0;
   std::unordered_map<std::string, geometry_msgs::msg::Pose> manual_poses;
   for (const auto & pose : node["manual_poses"]) {
@@ -211,7 +208,7 @@ inline TestCaseFormat1 load_test_case(const std::string & test_case_file_path)
   auto [fig, axes] = plt.subplots(1, 1);
 
   const auto test_case_data = autoware::test_utils::load_test_case(
-    fs::path(ament_index_cpp::get_package_share_directory("autoware_trajectory")) /
+    autoware_utils_system::get_package_share_path("autoware_trajectory") /
     "test_data/test_reference_path_valid_02.yaml");
   const std::vector<lanelet::Id> ids = {60, 57, 56, 58, 59, 55};
   const auto ego_pose = test_case_data.manual_poses.at("P0");
@@ -270,7 +267,7 @@ inline TestCaseFormat1 load_test_case(const std::string & test_case_file_path)
   auto [fig, axes] = plt.subplots(1, 1);
 
   const auto test_case_data = autoware::test_utils::load_test_case(
-    fs::path(ament_index_cpp::get_package_share_directory("autoware_trajectory")) /
+    autoware_utils_system::get_package_share_path("autoware_trajectory") /
     "test_data/test_reference_path_invalid_01.yaml");
   const std::vector<lanelet::Id> ids = {60, 57, 56, 58, 59, 55};
   const auto ego_pose = test_case_data.manual_poses.at("P0");

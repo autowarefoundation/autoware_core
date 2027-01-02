@@ -1031,7 +1031,7 @@ void VelocitySmootherNode::publishClosestState(const TrajectoryPoints & trajecto
 {
   const auto closest_point = calcProjectedTrajectoryPointFromEgo(trajectory);
 
-  auto publishFloat = [=](const double data, const auto pub) {
+  auto publishFloat = [this](const double data, const auto pub) {
     Float32Stamped msg{};
     msg.stamp = this->now();
     msg.data = static_cast<float>(data);

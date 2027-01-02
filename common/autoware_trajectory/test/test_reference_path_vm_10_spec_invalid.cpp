@@ -18,9 +18,9 @@
 #include "test_case.hpp"
 #include "test_plot.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/lanelet2_utils/conversion.hpp>
 #include <autoware_utils_geometry/geometry.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <range/v3/all.hpp>
 
 #include <gtest/gtest.h>
@@ -95,7 +95,7 @@ protected:
   void SetUp() override
   {
     const auto test_case_path =
-      std::filesystem::path(ament_index_cpp::get_package_share_directory("autoware_trajectory")) /
+      autoware_utils_system::get_package_share_path("autoware_trajectory") /
       "test_data/test_reference_path_invalid_01.yaml";
     const auto test_case_data = autoware::test_utils::load_test_case(test_case_path.string());
 

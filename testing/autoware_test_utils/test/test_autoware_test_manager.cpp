@@ -14,12 +14,14 @@
 
 #include "autoware_test_utils/autoware_test_utils.hpp"
 
+#include <rclcpp/executors/single_threaded_executor.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <std_msgs/msg/string.hpp>
 
 #include <gtest/gtest.h>
 
+#include <chrono>
 #include <memory>
 #include <string>
 
@@ -67,8 +69,37 @@ TEST(AutowareTestManagerTest, TestRelayNode)
   manager->test_pub_msg<std_msgs::msg::String>(target_node, input_topic_name, msg);
 
   // Spin to process callbacks
-  rclcpp::spin_some(target_node);
+  rclcpp::executors::SingleThreadedExecutor executor;
+  executor.spin_node_some(target_node);
 
   // Check that the message was relayed and received by the test node
   EXPECT_EQ(received_msg, "Hello, Relay!");
+}
+
+TEST(AutowareTestManagerTest, SpinsNodesInSeparateContexts)
+{
+  rclcpp::InitOptions init_options;
+  init_options.auto_initialize_logging(false);
+  auto first = std::make_shared<rclcpp::Context>();
+  auto second = std::make_shared<rclcpp::Context>();
+  first->init(0, nullptr, init_options);
+  second->init(0, nullptr, init_options);
+
+  auto test_node =
+    std::make_shared<rclcpp::Node>("test_node", rclcpp::NodeOptions().context(first));
+  auto target_node =
+    std::make_shared<rclcpp::Node>("target_node", rclcpp::NodeOptions().context(second));
+  bool test_called = false;
+  bool target_called = false;
+  const auto test_timer = test_node->create_wall_timer(
+    std::chrono::milliseconds(0), [&test_called]() { test_called = true; });
+  const auto target_timer = target_node->create_wall_timer(
+    std::chrono::milliseconds(0), [&target_called]() { target_called = true; });
+
+  autoware::test_utils::spinSomeNodes(test_node, target_node, 1);
+  EXPECT_TRUE(test_called);
+  EXPECT_TRUE(target_called);
+
+  first->shutdown("test complete");
+  second->shutdown("test complete");
 }

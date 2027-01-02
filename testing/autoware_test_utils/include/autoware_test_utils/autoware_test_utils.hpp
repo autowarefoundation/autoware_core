@@ -16,6 +16,7 @@
 #define AUTOWARE_TEST_UTILS__AUTOWARE_TEST_UTILS_HPP_
 
 #include <ament_index_cpp/get_package_share_directory.hpp>
+#include <rclcpp/executors/single_threaded_executor.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <autoware_adapi_v1_msgs/msg/operation_mode_state.hpp>
@@ -574,16 +575,24 @@ void publishToTargetNode(
 
   autoware::test_utils::setPublisher<T>(test_node, topic_name, publisher);
 
+  rclcpp::ExecutorOptions test_options;
+  test_options.context = test_node->get_node_base_interface()->get_context();
+  rclcpp::executors::SingleThreadedExecutor test_executor(test_options);
+  rclcpp::ExecutorOptions target_options;
+  target_options.context = target_node->get_node_base_interface()->get_context();
+  rclcpp::executors::SingleThreadedExecutor target_executor(target_options);
+
   constexpr auto kTimeout = std::chrono::seconds(5);
   constexpr auto kWaitInterval = std::chrono::milliseconds(100);
   const auto start = std::chrono::steady_clock::now();
 
-  while (rclcpp::ok() && (std::chrono::steady_clock::now() - start) < kTimeout) {
+  while (rclcpp::ok(test_options.context) && rclcpp::ok(target_options.context) &&
+         (std::chrono::steady_clock::now() - start) < kTimeout) {
     if (target_node->count_subscribers(topic_name) > 0) {
       break;
     }
-    rclcpp::spin_some(test_node);
-    rclcpp::spin_some(target_node);
+    test_executor.spin_node_some(test_node);
+    target_executor.spin_node_some(target_node);
     std::this_thread::sleep_for(kWaitInterval);
   }
 

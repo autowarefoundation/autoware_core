@@ -22,7 +22,10 @@ if(BUILD_TESTING)
     test/test_simple_pure_pursuit_integration.cpp
   )
   target_include_directories(test_simple_pure_pursuit_integration PRIVATE src)
-  target_link_libraries(test_simple_pure_pursuit_integration ${PROJECT_NAME}_lib)
+  target_link_libraries(test_simple_pure_pursuit_integration
+    ${PROJECT_NAME}_lib
+    ${autoware_utils_system_TARGETS}
+  )
   ament_add_ros_isolated_gtest(${PROJECT_NAME}_test
     test/test_simple_pure_pursuit.cpp
   )

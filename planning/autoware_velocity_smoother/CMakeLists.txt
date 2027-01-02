@@ -90,6 +90,7 @@ endif()
 
 
 autoware_ament_auto_package(
+  EXPORT_LIBRARY_TARGETS
   INSTALL_TO_SHARE
     launch
     config

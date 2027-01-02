@@ -16,12 +16,15 @@
 // is left here is the wrapper's own: which of the two callback shapes a registration resolves to,
 // and which backend a Subscriber holds.
 //
-// Nothing here is built without USE_AGNOCAST_ENABLED: there Synchronizer is a direct alias of
-// ::message_filters::Synchronizer, the two callback shapes collapse to one type, and the wrapper
-// contributes no callback handling to test.
+// The Synchronizer cases are not built without USE_AGNOCAST_ENABLED: there Synchronizer is a direct
+// alias of ::message_filters::Synchronizer, the two callback shapes collapse to one type, and the
+// wrapper contributes no callback handling to test.
+//
+// The QoS case at the end is built in both configurations, because each one has its own Subscriber.
 
 #include "autoware/agnocast_wrapper/message_filters.hpp"
 
+#include "autoware/agnocast_wrapper/node.hpp"
 #include "autoware/agnocast_wrapper/runtime.hpp"
 
 #include <geometry_msgs/msg/point_stamped.hpp>
@@ -135,3 +138,41 @@ TEST(SynchronizerTest, SubscriberHoldsTheBackendSelectedAtConstruction)
 }  // namespace
 
 #endif  // USE_AGNOCAST_ENABLED
+
+namespace
+{
+
+/// The wrapper takes rmw_qos_profile_t on every ROS 2 distribution, and ::message_filters takes
+/// rclcpp::QoS from Lyrical on. Only the rclcpp backend converts the profile.
+TEST(SubscriberTest, RclcppBackendSubscribesWithTheGivenQosProfile)
+{
+  if (autoware::agnocast_wrapper::use_agnocast()) {
+    GTEST_SKIP() << "ENABLE_AGNOCAST=1: the Subscriber holds the agnocast backend.";
+  }
+
+  // Arrange
+  using Subscriber =
+    autoware::agnocast_wrapper::message_filters::Subscriber<geometry_msgs::msg::PoseStamped>;
+  autoware::agnocast_wrapper::Node node("message_filters_subscriber_test");
+  const auto actual_qos = [](Subscriber & subscriber) {
+#ifdef USE_AGNOCAST_ENABLED
+    return subscriber.rclcpp_subscriber().getSubscriber()->get_actual_qos();
+#else
+    return subscriber.getSubscriber()->get_actual_qos();
+#endif
+  };
+
+  // Act
+  Subscriber subscriber(&node, "pose", rmw_qos_profile_sensor_data);
+  const auto constructed_qos = actual_qos(subscriber);
+  subscriber.subscribe(&node, "pose", rmw_qos_profile_default);
+  const auto resubscribed_qos = actual_qos(subscriber);
+
+  // Assert
+  EXPECT_EQ(constructed_qos.reliability(), rclcpp::ReliabilityPolicy::BestEffort);
+  EXPECT_EQ(constructed_qos.depth(), rmw_qos_profile_sensor_data.depth);
+  EXPECT_EQ(resubscribed_qos.reliability(), rclcpp::ReliabilityPolicy::Reliable);
+  EXPECT_EQ(resubscribed_qos.depth(), rmw_qos_profile_default.depth);
+}
+
+}  // namespace

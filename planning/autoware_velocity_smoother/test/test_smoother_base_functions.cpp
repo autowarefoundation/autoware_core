@@ -15,12 +15,13 @@
 #include "autoware/velocity_smoother/smoother/jerk_filtered_smoother.hpp"
 #include "autoware/velocity_smoother/smoother/smoother_base.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 
 #include <gtest/gtest.h>
 
 #include <limits>
 #include <memory>
+#include <string>
 #include <vector>
 
 using autoware::velocity_smoother::JerkFilteredSmoother;
@@ -37,9 +38,9 @@ protected:
     node_options.append_parameter_override("algorithm_type", "JerkFiltered");
     node_options.append_parameter_override("publish_debug_trajs", false);
     const auto autoware_test_utils_dir =
-      ament_index_cpp::get_package_share_directory("autoware_test_utils");
+      autoware_utils_system::get_package_share_path("autoware_test_utils").string();
     const auto velocity_smoother_dir =
-      ament_index_cpp::get_package_share_directory("autoware_velocity_smoother");
+      autoware_utils_system::get_package_share_path("autoware_velocity_smoother").string();
     node_options.arguments(
       {"--ros-args", "--params-file", autoware_test_utils_dir + "/config/test_common.param.yaml",
        "--params-file", autoware_test_utils_dir + "/config/test_nearest_search.param.yaml",

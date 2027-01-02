@@ -20,8 +20,8 @@
 #include "stub_map_loader.hpp"
 #include "topic_capture.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/ndt_scan_matcher/ndt_scan_matcher_core.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <tf2_ros/static_transform_broadcaster.hpp>
 
@@ -32,6 +32,7 @@
 
 #include <rcl_yaml_param_parser/parser.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <functional>
@@ -116,7 +117,8 @@ public:
   using Record = DiagnosticsCapture::Record;
 
   /// @param overrides Appended *after* the shipped yaml. `NodeOptions::parameter_overrides()`
-  /// is applied in vector order into a map, so the last write wins and these take effect.
+  /// is applied in vector order into a map, so the last write wins and these take effect. An
+  /// override without a value removes that parameter of the yaml.
   /// @param with_map_loader False leaves `pcd_loader_service` unserved, for the loader-absent
   /// case; everything else is unchanged.
   explicit NdtHarness(std::vector<rclcpp::Parameter> overrides = {}, bool with_map_loader = true)
@@ -543,7 +545,7 @@ private:
   [[nodiscard]] rclcpp::NodeOptions build_node_options() const
   {
     const std::string yaml_path =
-      ament_index_cpp::get_package_share_directory("autoware_ndt_scan_matcher") +
+      autoware_utils_system::get_package_share_path("autoware_ndt_scan_matcher").string() +
       "/config/ndt_scan_matcher.param.yaml";
 
     rcl_params_t * params_st = rcl_yaml_node_struct_init(rcl_get_default_allocator());
@@ -560,8 +562,18 @@ private:
         node_options.parameter_overrides().push_back(parameter);
       }
     }
+    auto & parameters = node_options.parameter_overrides();
     for (const auto & parameter : overrides_) {
-      node_options.parameter_overrides().push_back(parameter);
+      if (parameter.get_type() == rclcpp::ParameterType::PARAMETER_NOT_SET) {
+        // An override without a value removes the parameter, as if the yaml did not have it.
+        parameters.erase(
+          std::remove_if(
+            parameters.begin(), parameters.end(),
+            [&](const auto & other) { return other.get_name() == parameter.get_name(); }),
+          parameters.end());
+      } else {
+        parameters.push_back(parameter);
+      }
     }
     return node_options;
   }

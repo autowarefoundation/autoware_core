@@ -15,6 +15,7 @@
 #include "../src/lanelet2_map_visualization_node.hpp"
 
 #include <autoware/lanelet2_utils/conversion.hpp>
+#include <rclcpp/executors/single_threaded_executor.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <autoware_map_msgs/msg/lanelet_map_bin.hpp>
@@ -111,10 +112,11 @@ TEST_F(TestLanelet2MapVisualizationNode, VisualizeLaneletMap)
   map_bin_pub_->publish(map_bin_msg);
 
   // Wait for marker array to be received
+  rclcpp::executors::SingleThreadedExecutor executor;
   auto start_time = node_->now();
   while (!marker_received_ && (node_->now() - start_time).seconds() < 5.0) {
-    rclcpp::spin_some(node_);
-    rclcpp::spin_some(visualization_node_->get_node_base_interface());
+    executor.spin_node_some(node_);
+    executor.spin_node_some(visualization_node_->get_node_base_interface());
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }
 

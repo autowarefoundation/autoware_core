@@ -17,9 +17,10 @@ if(BUILD_TESTING)
   target_include_directories(test_autoware_point_types
     PRIVATE include
   )
-  ament_target_dependencies(test_autoware_point_types
-    point_cloud_msg_wrapper
+  target_include_directories(test_autoware_point_types PUBLIC
+    ${point_cloud_msg_wrapper_INCLUDE_DIRS}
   )
+  target_link_libraries(test_autoware_point_types ${point_cloud_msg_wrapper_LIBRARIES})
 
   ament_add_ros_isolated_gtest(test_autoware_point_types_memory
     test/test_memory.cpp
@@ -27,9 +28,12 @@ if(BUILD_TESTING)
   target_include_directories(test_autoware_point_types_memory
     PRIVATE include
   )
-  ament_target_dependencies(test_autoware_point_types_memory
-    point_cloud_msg_wrapper
-    sensor_msgs
+  target_include_directories(test_autoware_point_types_memory PUBLIC
+    ${point_cloud_msg_wrapper_INCLUDE_DIRS}
+  )
+  target_link_libraries(test_autoware_point_types_memory
+    ${point_cloud_msg_wrapper_LIBRARIES}
+    ${sensor_msgs_TARGETS}
   )
 endif()
 

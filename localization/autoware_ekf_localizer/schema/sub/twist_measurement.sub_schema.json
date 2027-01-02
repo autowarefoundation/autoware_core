@@ -17,8 +17,8 @@
         },
         "max_twist_queue_size": {
           "type": "integer",
-          "description": "Maximum size of the twist queue, if multiple measurements arrive within one ekf_dt, this limits must be adjusted.",
-          "default": 2
+          "description": "Maximum size of the twist queue. Set it to at least ceil(twist_smoothing_steps * input_frequency / predict_frequency) + jitter + margin. See 'Tune queue sizes' in README.md.",
+          "default": 7
         },
         "twist_gate_dist": {
           "type": "number",
@@ -26,7 +26,12 @@
           "default": 46.1
         }
       },
-      "required": ["twist_additional_delay", "twist_smoothing_steps", "twist_gate_dist"],
+      "required": [
+        "twist_additional_delay",
+        "twist_smoothing_steps",
+        "max_twist_queue_size",
+        "twist_gate_dist"
+      ],
       "additionalProperties": false
     }
   }

@@ -16,10 +16,10 @@
 #include "autoware/trajectory/threshold.hpp"
 #include "autoware/trajectory/utils/reference_path.hpp"
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/lanelet2_utils/conversion.hpp>
 #include <autoware/lanelet2_utils/geometry.hpp>
 #include <autoware_utils_geometry/geometry.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <range/v3/all.hpp>
 
 #include <gtest/gtest.h>
@@ -29,12 +29,9 @@
 #include <lanelet2_io/Io.h>
 
 #include <array>
-#include <filesystem>
 #include <limits>
 #include <string>
 #include <vector>
-
-namespace fs = std::filesystem;
 
 static constexpr auto inf = std::numeric_limits<double>::infinity();
 
@@ -52,9 +49,8 @@ protected:
 
   void SetUp() override
   {
-    const auto sample_map_dir =
-      fs::path(ament_index_cpp::get_package_share_directory(Parameter::pkg)) / "sample_map" /
-      std::string(Parameter::dir);
+    const auto sample_map_dir = autoware_utils_system::get_package_share_path(Parameter::pkg) /
+                                "sample_map" / std::string(Parameter::dir);
     const auto map_path = sample_map_dir / "lanelet2_map.osm";
     lanelet_map_ = lanelet2_utils::load_mgrs_coordinate_map(map_path.string());
     std::tie(routing_graph_, traffic_rules_) =
@@ -436,7 +432,7 @@ INSTANTIATE_TEST_SUITE_P(
 //     // TODO(soblin): unify test map location and PATHs! (one of autoware_test_utils,
 //     // autoware_lanelet2_utils)
 //     const auto sample_map_dir =
-//       fs::path(ament_index_cpp::get_package_share_directory(Parameter_Map_Overlap_Lane_00::pkg))
+//       autoware_utils_system::get_package_share_path(Parameter_Map_Overlap_Lane_00::pkg)
 //       / "test_map" / std::string(Parameter_Map_Overlap_Lane_00::dir);
 //     const auto map_path = sample_map_dir / "lanelet2_map.osm";
 //     lanelet_map_ = lanelet2_utils::load_mgrs_coordinate_map(map_path.string());

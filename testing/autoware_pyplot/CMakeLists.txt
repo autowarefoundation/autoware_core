@@ -17,8 +17,9 @@ autoware_package()
 ament_auto_add_library(${PROJECT_NAME} STATIC
   DIRECTORY src
 )
-target_compile_options(${PROJECT_NAME} PUBLIC "-fPIC")
+target_compile_options(${PROJECT_NAME} PRIVATE "-fPIC")
 target_link_libraries(${PROJECT_NAME} PUBLIC ${Python3_LIBRARIES} pybind11::embed)
+target_include_directories(${PROJECT_NAME} SYSTEM PUBLIC ${Python3_INCLUDE_DIRS})
 
 # NOTE(soblin): this is workaround for propagating the include of "Python.h" to user modules to avoid "'Python.h' not found"
 ament_export_include_directories(${Python3_INCLUDE_DIRS})
@@ -35,4 +36,5 @@ if(BUILD_TESTING)
   )
 endif()
 
-autoware_ament_auto_package()
+ament_export_dependencies(pybind11)
+autoware_ament_auto_package(EXPORT_LIBRARY_TARGETS)

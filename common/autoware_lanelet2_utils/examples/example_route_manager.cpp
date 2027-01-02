@@ -12,9 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware/lanelet2_utils/conversion.hpp>
 #include <autoware/lanelet2_utils/route_manager.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 
 #include <autoware_planning_msgs/msg/lanelet_primitive.hpp>
 #include <geometry_msgs/msg/point.hpp>
@@ -22,13 +22,10 @@
 
 #include <lanelet2_core/LaneletMap.h>
 
-#include <filesystem>
 #include <iostream>
 #include <string>
 #include <utility>
 #include <vector>
-
-namespace fs = std::filesystem;
 
 static autoware_planning_msgs::msg::LaneletRoute create_route_msg(
   const std::vector<std::pair<std::vector<lanelet::Id>, lanelet::Id>> & route_ids)
@@ -55,8 +52,7 @@ namespace autoware::experimental
 autoware_map_msgs::msg::LaneletMapBin load_map_msg()
 {
   const auto sample_map_dir =
-    fs::path(ament_index_cpp::get_package_share_directory("autoware_lanelet2_utils")) /
-    "sample_map";
+    autoware_utils_system::get_package_share_path("autoware_lanelet2_utils") / "sample_map";
   const auto intersection_crossing_map_path = sample_map_dir / "vm_03/left_hand/lanelet2_map.osm";
 
   // load map

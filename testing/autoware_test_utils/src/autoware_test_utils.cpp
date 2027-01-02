@@ -12,13 +12,13 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <ament_index_cpp/get_package_share_directory.hpp>
 #include <autoware_lanelet2_extension/io/autoware_osm_parser.hpp>
 #include <autoware_lanelet2_extension/projection/mgrs_projector.hpp>
 #include <autoware_lanelet2_extension/utility/utilities.hpp>
 #include <autoware_test_utils/autoware_test_utils.hpp>
 #include <autoware_test_utils/mock_data_parser.hpp>
 #include <autoware_utils_geometry/geometry.hpp>
+#include <autoware_utils_system/get_package_share_path.hpp>
 #include <rclcpp/node.hpp>
 #include <tf2/utils.hpp>
 
@@ -29,6 +29,7 @@
 #include <lanelet2_io/io_handlers/Serialize.h>
 #include <yaml-cpp/yaml.h>
 
+#include <optional>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -171,21 +172,21 @@ OccupancyGrid makeCostMapMsg(size_t width, size_t height, double resolution)
 std::string get_absolute_path_to_lanelet_map(
   const std::string & package_name, const std::string & map_filename)
 {
-  const auto dir = ament_index_cpp::get_package_share_directory(package_name);
+  const auto dir = autoware_utils_system::get_package_share_path(package_name).string();
   return dir + "/test_map/" + map_filename;
 }
 
 std::string get_absolute_path_to_route(
   const std::string & package_name, const std::string & route_filename)
 {
-  const auto dir = ament_index_cpp::get_package_share_directory(package_name);
+  const auto dir = autoware_utils_system::get_package_share_path(package_name).string();
   return dir + "/test_route/" + route_filename;
 }
 
 std::string get_absolute_path_to_config(
   const std::string & package_name, const std::string & config_filename)
 {
-  const auto dir = ament_index_cpp::get_package_share_directory(package_name);
+  const auto dir = autoware_utils_system::get_package_share_path(package_name).string();
   return dir + "/config/" + config_filename;
 }
 
@@ -337,12 +338,28 @@ void spinSomeNodes(
   rclcpp::node_interfaces::NodeBaseInterface::SharedPtr test_node,
   rclcpp::node_interfaces::NodeBaseInterface::SharedPtr target_node, const int repeat_count)
 {
-  rclcpp::executors::SingleThreadedExecutor executor;
+  rclcpp::ExecutorOptions options;
+  options.context = test_node->get_context();
+  rclcpp::executors::SingleThreadedExecutor executor(options);
   executor.add_node(test_node);
-  executor.add_node(target_node);
+
+  // An executor can only attach nodes from its own context.
+  std::optional<rclcpp::executors::SingleThreadedExecutor> target_executor;
+  if (target_node->get_context() == test_node->get_context()) {
+    executor.add_node(target_node);
+  } else {
+    rclcpp::ExecutorOptions target_options;
+    target_options.context = target_node->get_context();
+    target_executor.emplace(target_options);
+    target_executor->add_node(target_node);
+  }
+
   for (int i = 0; i < repeat_count; i++) {
     executor.spin_some(std::chrono::milliseconds(100));
-    rclcpp::sleep_for(std::chrono::milliseconds(100));
+    if (target_executor) {
+      target_executor->spin_some(std::chrono::milliseconds(100));
+    }
+    rclcpp::sleep_for(std::chrono::milliseconds(100), test_node->get_context());
   }
 }
 
@@ -392,9 +409,9 @@ std::optional<std::string> resolve_pkg_share_uri(const std::string & uri_path)
   std::smatch match;
   std::regex pattern(R"(package://([^/]+)/(.+))");
   if (std::regex_match(uri_path, match, pattern)) {
-    const std::string pkg_name = ament_index_cpp::get_package_share_directory(match[1].str());
+    const auto pkg_path = autoware_utils_system::get_package_share_path(match[1].str());
     const std::string resource_path = match[2].str();
-    const auto path = std::filesystem::path(pkg_name) / std::filesystem::path(resource_path);
+    const auto path = pkg_path / resource_path;
     return std::filesystem::exists(path) ? std::make_optional<std::string>(path) : std::nullopt;
   }
   return std::nullopt;

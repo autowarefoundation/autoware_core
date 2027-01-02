@@ -15,6 +15,7 @@
 #include <autoware/agnocast_wrapper/node.hpp>
 #include <autoware/planning_factor_interface/planning_factor_interface.hpp>
 #include <autoware_utils_geometry/geometry.hpp>
+#include <rclcpp/executors/single_threaded_executor.hpp>
 #include <rclcpp/rclcpp.hpp>
 
 #include <autoware_internal_planning_msgs/msg/planning_factor.hpp>
@@ -227,9 +228,10 @@ TEST_F(PlanningFactorInterfaceTest, PublishStampsAndForwardsFactors)
   interface_->publish();
 
   // Spin until the subscription receives the published message (bounded wait).
+  rclcpp::executors::SingleThreadedExecutor executor;
   const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
   while (!got_msg && std::chrono::steady_clock::now() < deadline) {
-    rclcpp::spin_some(node_->get_node_base_interface());
+    executor.spin_node_some(node_->get_node_base_interface());
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
 
